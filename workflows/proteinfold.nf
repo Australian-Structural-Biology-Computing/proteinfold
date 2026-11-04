@@ -20,6 +20,7 @@ include { COLABFOLD2_INFERENCE as OPENDDE         } from '../modules/local/colab
 include { COLABFOLD2_INFERENCE as ROSETTAFOLD3    } from '../modules/local/colabfold2_inference'
 include { COLABFOLD2_INFERENCE as ESMFOLD2        } from '../modules/local/colabfold2_inference'
 
+include { COLABFOLD_MSA_SERVER } from '../modules/local/colabfold_msa_server'
 include { TO_COLABFOLD_FASTA } from '../modules/local/to_colabfold_fasta'
 include { ALPHAFOLD3_JSON_TO_COLABFOLD_A3M   } from '../modules/local/af3_msa_json_to_a3m'
 include { MSA_COLABFOLD_SEARCH } from '../subworkflows/local/msa_colabfold_search'
@@ -121,7 +122,6 @@ workflow PROTEINFOLD {
     //
 
     if (msa_tool == 'msa_server') {
-        // colabfold_batch performs the MSA search against the webserver itself.
         ch_msa_input = ch_input_by_ext.fasta.mix(ch_input_by_ext.json).map { meta, input ->
             def tagged = meta.clone()
             tagged.msa_short = 'server'
@@ -191,10 +191,6 @@ workflow PROTEINFOLD {
     // Structure prediction: colabfold2 backends
     //
 
-    // The alphafold2 backends predate the AlphaFold3 input JSON: they consume
-    // ColabFold a3m queries (or a plain FASTA when the MSA server does the
-    // search). Convert whichever MSA JSON the selected tool produced.
-
     // Split the requested modes into backend families. The AlphaFold2
     // backends run ColabFold's AF2 graph and consume ColabFold a3m queries:
     // they cannot fold non-protein entities. Every other mode runs the
@@ -220,9 +216,30 @@ workflow PROTEINFOLD {
 
     def ch_af3_inference_input = null
     def ch_af2_inference_input = null
+    def ch_server_cache = channel.empty()
+    if (msa_tool == 'msa_server') {
+        ch_server_queries = ch_msa_input.filter { _meta, input -> af3_specs || input.extension.toLowerCase() != 'json' }
+        if (af2_specs) {
+            TO_COLABFOLD_FASTA(ch_input_by_ext.json.map { meta, input ->
+                [meta + [skip_protein_free: true, msa_short: 'server'], input]
+            })
+            ch_server_queries = ch_server_queries.mix(TO_COLABFOLD_FASTA.out.query_fasta)
+        }
+        ch_ccd = channel.value([])
+        if (af3_specs && !workflow.stubRun) {
+            ch_ccd = ch_params_path
+                .filter { model, _dir -> model in (af3_specs*.model_type) }
+                .map { _model, dir -> file(dir.resolve('params/af3/libcifpp/components.cif'), checkIfExists: true) }
+                .first()
+        }
+        COLABFOLD_MSA_SERVER(ch_server_queries, af3_specs ? 'alphafold3' : 'auto', ch_ccd)
+        ch_server_cache = ch_server_queries.join(COLABFOLD_MSA_SERVER.out.cache)
+    }
 
     if (af3_specs) {
-        ch_af3_inference_input = ch_msa_input.mix(ch_byo_msa.map { meta, msa, input -> [meta, msa] })
+        def ch_prepared = msa_tool == 'msa_server' ? ch_server_cache.filter { meta, _input, _cache -> !meta.skip_protein_free } :
+            ch_msa_input.map { meta, input -> [meta, input, []] }
+        ch_af3_inference_input = ch_prepared.mix(ch_byo_msa.map { meta, msa, _input -> [meta, msa, []] })
     }
 
     if (af2_specs) {
@@ -238,23 +255,9 @@ workflow PROTEINFOLD {
                 }
                 compatible
             }
-            .map { meta, msa, input -> [meta, msa] }
+            .map { meta, msa, _input -> [meta, msa, []] }
         if (msa_tool == 'msa_server') {
-            // Server mode: colabfold_batch runs the webserver search itself;
-            // JSON inputs are reduced to their protein chains first.
-            TO_COLABFOLD_FASTA(ch_input_by_ext.json.map { meta, input ->
-                def tagged = meta.clone()
-                tagged.skip_protein_free = true
-                [tagged, input]
-            })
-            ch_af2_inference_input = ch_input_by_ext.fasta
-                .mix(TO_COLABFOLD_FASTA.out.query_fasta)
-                .map { meta, input ->
-                    def tagged = meta.clone()
-                    tagged.msa_short = 'server'
-                    [tagged, input]
-                }
-                .mix(ch_byo_af2_msa)
+            ch_af2_inference_input = ch_server_cache.filter { _meta, input, _cache -> input.extension.toLowerCase() != 'json' }
         } else {
             // Convert the MSA JSON into ColabFold a3m queries. Samples whose
             // JSON cannot serve the AF2 graph (non-protein entities, no
@@ -272,9 +275,9 @@ workflow PROTEINFOLD {
                 }
             ch_af2_inference_input = ch_convertible
                 .filter { meta, a3m, compatible -> compatible }
-                .map { meta, a3m, compatible -> [meta, a3m] }
-                .mix(ch_byo_af2_msa)
+                .map { meta, a3m, _compatible -> [meta, a3m, []] }
         }
+        ch_af2_inference_input = ch_af2_inference_input.mix(ch_byo_af2_msa)
     }
 
     // Structure prediction: one invocation per backend process, at workflow
@@ -313,11 +316,11 @@ workflow PROTEINFOLD {
         ch_backends[backend] = ch_backends[backend].mix(
             input_for_mode
                 .combine(params_for_mode)
-                .map { meta, input, dir ->
+                .map { meta, input, cache, dir ->
                     def tagged = meta.clone()
                     tagged.model = spec.public_mode
                     tagged.mode_short = MODE_SHORTS[spec.public_mode]
-                    tuple(tagged, input, spec.model_type, spec.use_esm, dir)
+                    tuple(tagged, input, spec.model_type, spec.use_esm, dir, cache)
                 }
         )
     }
