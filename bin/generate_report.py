@@ -2,8 +2,9 @@
 
 import math
 import os
+import sys
 import argparse
-import csv
+import glob
 import json
 from matplotlib import pyplot as plt
 import numpy as np
@@ -32,33 +33,29 @@ def encode_u8_b64(values):
     arr = np.clip(np.round(np.asarray(values, dtype=float) * 255.0), 0, 255).astype(np.uint8)
     return base64.b64encode(arr.tobytes()).decode("ascii")
 
-def encode_pae_payload(pae_path, struct_file=None, residue_list=None):
-    """Load a PAE matrix and pack it for the interactive report viewer.
+def encode_pae_payload(pae_matrix, token_runs=None, struct_file=None, residue_list=None):
+    """Pack a PAE matrix for the interactive report viewer.
 
-    A '# token_chains' header row (written by extract_metrics.py when the
-    prediction output carries per-token chain ids) is decoded into token-space
-    chain segments. When the tokens can be mapped onto the structure's
-    residues - 1:1 for polymer chains of equal length, all-tokens-to-one
-    residue for single-residue chains, and by per-residue atom counts for
-    ligand chains scored one token per atom - a tokenRes uint16 array is
-    embedded as well, so the viewer can cross-highlight between the matrix
-    and the structure even though the matrix covers more positions than the
-    structure has residues.
+    The matrix comes straight from the packed array store. Token-space chain
+    segments (run-length pairs recorded in the scalar store when the
+    prediction output carries per-token chain ids) let the viewer draw
+    correct chain boundaries. When the tokens can be mapped onto the
+    structure's residues - 1:1 for polymer chains of equal length,
+    all-tokens-to-one residue for single-residue chains, and by per-residue
+    atom counts for ligand chains scored one token per atom - a tokenRes
+    uint16 array is embedded as well, so the viewer can cross-highlight
+    between the matrix and the structure even though the matrix covers more
+    positions than the structure has residues.
 
     Returns None if the matrix is missing, empty or not square.
     """
-    if is_missing_input(pae_path):
+    if pae_matrix is None:
         return None
-    token_runs = []
     try:
-        with open(pae_path) as handle:
-            first = handle.readline()
-        if first.startswith("# token_chains"):
-            header = next(csv.reader([first], delimiter="\t"))
-            token_runs = json.loads(header[1])
-        pae = np.genfromtxt(pae_path, delimiter="\t", comments="#")
-    except (ValueError, IOError, json.JSONDecodeError):
+        pae = np.asarray(pae_matrix, dtype=float)
+    except (TypeError, ValueError):
         return None
+    token_runs = token_runs or []
     if pae.ndim != 2 or pae.shape[0] == 0 or pae.shape[0] != pae.shape[1]:
         return None
     if not np.isfinite(pae).all():
@@ -74,6 +71,45 @@ def encode_pae_payload(pae_path, struct_file=None, residue_list=None):
             build_token_payload(token_runs, int(pae.shape[0]), struct_file, residue_list)
         )
     return payload
+
+
+def read_token_chains_from_store(scalar_records, sample_id, model_count):
+    """Per-rank PAE token-space chain segments for one sample.
+
+    The value is the run-length pair list extract_metrics records for the
+    prediction's per-token chain ids; empty when the store carries none
+    (the PAE matrix then has one token per residue and needs no segments).
+    """
+    per_rank = {}
+    for record in scalar_records:
+        if record["sample_id"] != sample_id or record["metric"] != "token_chains":
+            continue
+        value = record.get("value")
+        if isinstance(value, list):
+            try:
+                per_rank[int(record["rank"])] = value
+            except (TypeError, ValueError):
+                continue
+    if not per_rank:
+        return [None] * model_count
+    rank_offset = 1 if 0 not in per_rank and 1 in per_rank else 0
+    return [per_rank.get(rank - rank_offset) for rank in range(model_count)]
+
+
+def read_entity_map_from_store(scalar_records, sample_id):
+    """Entity groups for one sample from the packed scalar store.
+
+    Chains declared as copies of one AlphaFold3 entity (an 'id' list on the
+    input's entity) share one colour in the report's entity colouring; the
+    groups are recorded once per sample (rank 0) by pack_metrics. Returns
+    [] for inputs without declared copy groups (FASTA or a3m inputs).
+    """
+    for record in scalar_records:
+        if record["sample_id"] == sample_id and record["metric"] == "entities":
+            value = record.get("value")
+            if isinstance(value, list):
+                return value
+    return []
 
 
 def build_token_payload(token_runs, pae_size, struct_file, residue_list):
@@ -246,29 +282,21 @@ def expand_sorted_msa(sorted_msa, sorted_identities, spans):
     return display, sorted_identities
 
 
-def load_msa_matrix(msa_path):
-    """Parse an MSA and compute the sorted identity-scaled coverage matrix.
+def _msa_matrix_from_rows(msa, spans, source):
+    """Sort an integer MSA by identity and apply the copy-span expansion.
 
-    Returns (n_cols, rows, identities) where each covered cell of a row
-    holds that sequence's identity to the query (NaN for gaps), identities
-    holds the per-row sequence identity to the query, and rows are ordered
-    by ascending identity to the query. Returns None when the MSA file is
-    missing.
+    Core of the coverage matrix computation shared by the packed-flow a3m
+    loader and the legacy TSV loader. Returns (n_cols, rows, identities)
+    where each covered cell of a row holds that sequence's identity to the
+    query (NaN for gaps), identities holds the per-row sequence identity,
+    and rows are ordered by ascending identity to the query. Returns None
+    for an empty matrix.
 
-    A '#spans' header marks a collapsed multi-copy matrix: identity and
-    sorting are computed on the collapsed per-entity rows and the chain
-    copies are split out afterwards, so the copies of a subunit render
-    identically. Vectorised over numpy - expanded matrices reach tens of
-    millions of cells, which the earlier per-cell Python loops held several
-    times over in object memory.
+    A span layout marks a collapsed multi-copy matrix: identity and sorting
+    are computed on the collapsed per-entity rows and the chain copies are
+    split out afterwards, so the copies of a subunit render identically.
     """
-    if is_missing_input(msa_path):
-        return None
-    with open(msa_path, "r") as in_file:
-        first_line = in_file.readline()
-    spans = parse_msa_spans_header(first_line)
-    msa = np.loadtxt(msa_path, dtype=np.int8, delimiter="\t", ndmin=2, comments="#")
-    if msa.size == 0:
+    if msa is None or msa.size == 0:
         return None
 
     # A gap-gap pair counts as a match, matching the original per-cell
@@ -284,7 +312,7 @@ def load_msa_matrix(msa_path):
         if expanded is not None:
             return expanded.shape[1], expanded, expanded_ids
         warnings.warn(
-            f"{msa_path}: the #spans layout does not describe the matrix; "
+            f"{source}: the span layout does not describe the matrix; "
             "treating the collapsed rows as the display layout"
         )
 
@@ -297,13 +325,69 @@ def load_msa_matrix(msa_path):
 
     return msa.shape[1], final, sorted_identities
 
-def build_msa_payload(msa_path):
+
+def _load_msa_tsv(msa_path):
+    if is_missing_input(msa_path):
+        return None
+    with open(msa_path, "r") as in_file:
+        first_line = in_file.readline()
+    spans = parse_msa_spans_header(first_line)
+    msa = np.loadtxt(msa_path, dtype=np.int8, delimiter="\t", ndmin=2, comments="#")
+    return _msa_matrix_from_rows(msa, spans, msa_path)
+
+
+def _load_msa_a3m(msa_path, struct_file=None):
+    """Integer-encode an a3m MSA and match its entity copies to the structure.
+
+    The packed flow passes the raw a3m ColabFold wrote instead of an
+    integer-encoded TSV; the collapsed complex encoding and the per-copy
+    display layout come from extract_metrics.a3m_to_int, matched against
+    the top-ranked predicted structure exactly like the inference-time TSV
+    writer did.
+    """
+    if is_missing_input(msa_path):
+        return None
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    from extract_metrics import a3m_to_int
+
+    try:
+        rows, spans = a3m_to_int(msa_path, structure=struct_file)
+    except Exception as error:  # a malformed MSA must not kill the report
+        warnings.warn(f"{msa_path}: could not parse the a3m MSA: {error}")
+        return None
+    if len(rows) == 0:
+        return None
+    width = len(rows[0])
+    if any(len(row) != width for row in rows):
+        # Ragged rows (inserts survived collapsing): pad to the modal width
+        # like the legacy consumer did, keeping the matrix rectangular.
+        width = max(len(row) for row in rows)
+        rows = [list(row) + [21] * (width - len(row)) for row in rows]
+    msa = np.asarray([[int(value) for value in row] for row in rows], dtype=np.int8)
+    return _msa_matrix_from_rows(msa, spans, msa_path)
+
+
+def load_msa_matrix(msa_path, struct_file=None):
+    """Parse an MSA file and compute the sorted identity-scaled coverage matrix.
+
+    Returns (n_cols, rows, identities); None when the MSA file is missing or
+    empty. a3m files (the packed flow's MSA interchange) are integer-encoded
+    against the top-ranked structure; legacy integer TSVs keep their
+    '#spans' header handling. Vectorised over numpy - expanded matrices
+    reach tens of millions of cells, which the earlier per-cell Python
+    loops held several times over in object memory.
+    """
+    if str(msa_path).endswith(".a3m"):
+        return _load_msa_a3m(msa_path, struct_file=struct_file)
+    return _load_msa_tsv(msa_path)
+
+def build_msa_payload(msa_path, struct_file=None):
     """Pack the sorted MSA coverage matrix for the interactive report viewer.
 
     Values are quantised to uint8; every sequence is embedded and the viewer
     resamples the full matrix into the plot area.
     """
-    loaded = load_msa_matrix(msa_path)
+    loaded = load_msa_matrix(msa_path, struct_file=struct_file)
     if loaded is None:
         return None
     n_cols, rows, identities = loaded
@@ -328,13 +412,13 @@ def build_msa_payload(msa_path):
         "seqid": encode_u8_b64(shown_identities),
     }
 
-def generate_msa_image(msa_path, name, out_dir, in_type):
+def generate_msa_image(msa_path, name, out_dir, in_type, struct_file=None):
     """Render the static MSA sequence-coverage PNG published with the run.
 
     The interactive report embeds the same data directly; the PNG stays as a
     lightweight artifact for downstream use.
     """
-    loaded = load_msa_matrix(msa_path)
+    loaded = load_msa_matrix(msa_path, struct_file=struct_file)
     if loaded is None:
         return
     xaxis_size, final, _ = loaded
@@ -420,79 +504,55 @@ def pdb_to_lddt(struct_file, generate_tsv):
     return plddt_values, average
 
 
-def read_ranked_score_tsv(tsv_path, model_count):
+def read_ranked_scores_from_store(scalar_records, sample_id, metric, model_count):
+    """Per-rank scores for one sample, sourced from the packed scalar store.
+
+    Semantics identical to read_ranked_score_tsv: values are rendered at 3
+    decimals and ranks are shifted to 0-based positions when the native
+    ranking starts at 1.
+    """
     scores = ["n/a"] * model_count
-    if is_missing_input(tsv_path):
-        return scores
-
-    rows = []
-    with open(tsv_path, "r") as handle:
-        reader = csv.reader(handle, delimiter="\t")
-        for row in reader:
-            if len(row) < 2:
-                continue
-            try:
-                rank = int(row[0])
-                score = float(row[1])
-            except ValueError:
-                continue
-            rows.append((rank, f"{score:.3f}"))
-
-    parsed_ranks = [rank for rank, _ in rows]
-    rank_offset = 1 if parsed_ranks and 0 not in parsed_ranks and 1 in parsed_ranks else 0
-    for rank, score in sorted(rows, key=lambda item: item[0]):
-        rank -= rank_offset
-        if 0 <= rank < model_count:
-            scores[rank] = score
-
+    per_rank = {}
+    for record in scalar_records:
+        if record["sample_id"] != sample_id or record["metric"] != metric or record.get("chain_pair"):
+            continue
+        try:
+            per_rank[int(record["rank"])] = f"{float(record['value']):.3f}"
+        except (TypeError, ValueError):
+            continue
+    rank_offset = 1 if per_rank and 0 not in per_rank and 1 in per_rank else 0
+    for rank in sorted(per_rank):
+        index = rank - rank_offset
+        if 0 <= index < model_count:
+            scores[index] = per_rank[rank]
     return scores
 
 
-def read_pair_score_tsv(tsv_path, model_count):
+def read_pair_scores_from_store(scalar_records, sample_id, metric, model_count):
+    """Per-rank chain-pair score maps for one sample, from the packed store.
+
+    Semantics identical to read_pair_score_tsv.
+    """
     scores = [{} for _ in range(model_count)]
-    if is_missing_input(tsv_path):
-        return scores
-
-    with open(tsv_path, "r") as handle:
-        reader = list(csv.reader(handle, delimiter="\t"))
-
-    if not reader or len(reader[0]) < 2:
-        return scores
-
-    parsed_headers = []
-    rank_headers = []
-    for header in reader[0][1:]:
-        try:
-            parsed_rank = int(header)
-            parsed_headers.append(parsed_rank)
-            rank_headers.append(parsed_rank)
-        except ValueError:
-            rank_headers.append(None)
-
-    rank_offset = 1 if parsed_headers and 0 not in parsed_headers and 1 in parsed_headers else 0
-
-    for row in reader[1:]:
-        if len(row) < 2:
+    per_rank = {}
+    for record in scalar_records:
+        if record["sample_id"] != sample_id or record["metric"] != metric or not record.get("chain_pair"):
             continue
-        pair_label = row[0]
-        for col_idx, value in enumerate(row[1:]):
-            rank = rank_headers[col_idx] if col_idx < len(rank_headers) else None
-            if rank is None:
-                continue
-            rank -= rank_offset
-            if not (0 <= rank < model_count):
-                continue
-            try:
-                parsed = float(value)
-            except ValueError:
-                continue
-            # Native scores can be NaN for chains without an interface
-            # (e.g. ligands); a NaN cell would render as an unreportable
-            # block, so it is dropped here like any other missing value
-            if not math.isfinite(parsed):
-                continue
-            scores[rank][pair_label] = f"{parsed:.4f}"
-
+        try:
+            parsed = float(record["value"])
+        except (TypeError, ValueError):
+            continue
+        # Native scores can be NaN for chains without an interface
+        # (e.g. ligands); a NaN cell would render as an unreportable
+        # block, so it is dropped here like any other missing value
+        if not math.isfinite(parsed):
+            continue
+        per_rank.setdefault(int(record["rank"]), {})[record["chain_pair"]] = f"{parsed:.4f}"
+    rank_offset = 1 if per_rank and 0 not in per_rank and 1 in per_rank else 0
+    for rank, pairs in per_rank.items():
+        index = rank - rank_offset
+        if 0 <= index < model_count:
+            scores[index] = pairs
     return scores
 
 
@@ -544,139 +604,176 @@ model_name_map = {
     "rf3": "RosettaFold3",
 }
 
-parser = argparse.ArgumentParser()
-parser.add_argument("--type", dest="in_type")
-parser.add_argument("--tag", dest="file_tag", default=None, help="File-name tag; defaults to --type")
-parser.add_argument(
-    "--generate_tsv", choices=["y", "n"], default="n", dest="generate_tsv"
-)
-parser.add_argument("--msa", dest="msa", default=None)
-parser.add_argument("--pdb", dest="pdb", required=True, nargs="+")
-parser.add_argument("--pae", dest="pae", default=None)
-parser.add_argument("--iptm", dest="iptm", default=None)
-parser.add_argument("--ipsae", dest="ipsae", default=None)
-parser.add_argument("--chainwise", dest="chainwise", default=None)
-parser.add_argument("--chainwise_ipsae", dest="chainwise_ipsae", default=None)
-parser.add_argument("--name", dest="name")
-parser.add_argument("--output_dir", dest="output_dir")
-parser.add_argument("--html_template", dest="html_template")
-parser.add_argument(
-    "--entities", dest="entities", default=None,
-    help="Entity map JSON written by extract_metrics.py: chain groups per "
-         "AlphaFold3 entity, powering the report's entity colouring",
-)
-parser.add_argument("--version", action="version", version=f"{version}")
-parser.set_defaults(output_dir="")
-parser.set_defaults(in_type="af3")
-parser.set_defaults(name="")
-args = parser.parse_args()
-file_tag = args.file_tag or args.in_type
+def render_sample_report(name, in_type, struct_files, msa_path, scalar_records, array_store,
+                         html_template, output_dir, generate_tsv="n", file_tag=None,
+                         entity_map=None):
+    """Render the report artefacts for one sample from packed metric stores.
 
-# The report shows a single prediction per method: the top-ranked structure.
-# Additional ranked models may be passed for provenance but are not embedded.
-top_structure = sorted(args.pdb, key=natural_path_sort_key)[0]
+    The report shows a single prediction per method: only the top-ranked
+    structure is embedded, read from the packed scalar/array stores the
+    inference task wrote. The template contract (residue list, PAE payload
+    with token-space chain segments, MSA coverage matrix, entity groups)
+    matches the interactive report template.
+    """
+    file_tag = file_tag or in_type
+    structures = sorted(struct_files, key=natural_path_sort_key)
+    # The report shows a single prediction per method: the top-ranked
+    # structure. Additional ranked models may be staged for provenance but
+    # are not embedded.
+    top_structure = structures[0]
 
-_, plddt_average = pdb_to_lddt(top_structure, args.generate_tsv)
+    _, plddt_average = pdb_to_lddt(top_structure, generate_tsv)
 
-generate_msa_image(args.msa, args.name, args.output_dir, file_tag)
+    generate_msa_image(msa_path, name, output_dir, file_tag, struct_file=top_structure)
 
-print("generating html report...")
-iptm_score = read_ranked_score_tsv(args.iptm, 1)[0]
-ipsae_score = read_ranked_score_tsv(args.ipsae, 1)[0]
-# The chainwise iPTM store carries the per-chain pTM on the diagonal and
-# the pairwise interface ipTM off it; the ipSAE store is a full
-# asymmetric chain-pair matrix from colabfold's native interface scores.
-chainwise_matrix = build_pair_score_matrices(
-    read_pair_score_tsv(args.chainwise, 1)
-)[0]
-chainwise_ipsae_matrix = build_pair_score_matrices(
-    read_pair_score_tsv(args.chainwise_ipsae, 1)
-)[0]
+    print("generating html report...")
+    iptm_score = read_ranked_scores_from_store(scalar_records, name, "iptm", 1)[0]
+    ipsae_score = read_ranked_scores_from_store(scalar_records, name, "ipsae", 1)[0]
+    # The chainwise iPTM store carries the per-chain pTM on the diagonal and
+    # the pairwise interface ipTM off it; the ipSAE store is a full
+    # asymmetric chain-pair matrix from colabfold's native interface scores.
+    chainwise_matrix = build_pair_score_matrices(
+        read_pair_scores_from_store(scalar_records, name, "chainwise_iptm", 1)
+    )[0]
+    chainwise_ipsae_matrix = build_pair_score_matrices(
+        read_pair_scores_from_store(scalar_records, name, "chainwise_ipsae", 1)
+    )[0]
 
-# Residue labels follow the PAE/token order of the top-ranked model.
-# Cross-highlighting between the PAE/MSA and the structure is only enabled
-# when this list length matches the matrix dimensions (checked client-side).
-residue_list = get_residue_list(top_structure)
+    # Residue labels follow the PAE/token order of the top-ranked model.
+    # Cross-highlighting between the PAE/MSA and the structure is only
+    # enabled when this list length matches the matrix dimensions (checked
+    # client-side).
+    residue_list = get_residue_list(top_structure)
 
-# Entity groups (which chains are copies of one declared entity) power the
-# report's entity colouring; extract_metrics.py derives them from the input
-# JSON's id lists, ordered for the labels by the structure's chain order.
-entity_map = []
-if not is_missing_input(args.entities):
-    try:
-        with open(args.entities, "r") as handle:
-            entity_map = json.load(handle).get("entities") or []
-    except (OSError, ValueError) as error:
-        warnings.warn(f"Could not read the entity map {args.entities}: {error}")
-        entity_map = []
-pae_payload = encode_pae_payload(args.pae, top_structure, residue_list)
-msa_payload = build_msa_payload(args.msa)
+    # The PAE matrix comes from the packed array store; the token-space
+    # chain segments (recorded when the prediction output carries per-token
+    # chain ids) power the ligand lanes and the token-to-residue mapping.
+    pae_matrix = array_store.get(name, 1, "pae")
+    token_runs = read_token_chains_from_store(scalar_records, name, 1)[0]
+    pae_payload = encode_pae_payload(pae_matrix, token_runs, top_structure, residue_list)
+    msa_payload = build_msa_payload(msa_path, struct_file=top_structure)
 
-proteinfold_template = open(args.html_template, "r").read()
+    proteinfold_template = open(html_template, "r").read()
 
-model_name = os.path.basename(top_structure)
-model_format = "pdb" if os.path.splitext(model_name)[1].lower() == ".pdb" else "mmcif"
-model_data = open(top_structure, "r").read()
+    model_name = os.path.basename(top_structure)
+    model_format = "pdb" if os.path.splitext(model_name)[1].lower() == ".pdb" else "mmcif"
+    model_data = open(top_structure, "r").read()
 
+    def script_safe_json_dumps(obj):
+        """json.dumps with <, > and & escaped, so a payload containing "</script>"
+        cannot terminate the enclosing <script type="application/json"> element early."""
+        return (
+            json.dumps(obj)
+            .replace("<", "\\u003c")
+            .replace(">", "\\u003e")
+            .replace("&", "\\u0026")
+        )
 
-def script_safe_json_dumps(obj):
-    """json.dumps with <, > and & escaped, so a payload containing "</script>"
-    cannot terminate the enclosing <script type="application/json"> element early."""
-    return (
-        json.dumps(obj)
-        .replace("<", "\\u003c")
-        .replace(">", "\\u003e")
-        .replace("&", "\\u0026")
+    report_config = {
+        "sampleName": name,
+        "programName": model_name_map.get(in_type.lower(), in_type),
+        "structFormat": model_format,
+        "model": model_name,
+        "modelData": model_data,
+        "plddtAverage": plddt_average,
+        "iptmScore": iptm_score,
+        "ipsaeScore": ipsae_score,
+        "chainwise": chainwise_matrix,
+        "chainwise_ipsae": chainwise_ipsae_matrix,
+        "residues": residue_list,
+        "pae": pae_payload,
+        "msa": msa_payload,
+        "entities": entity_map or [],
+    }
+    config_blob = (
+        '<script type="application/json" id="report-config">'
+        f"{script_safe_json_dumps(report_config)}</script>"
     )
-
-
-report_config = {
-    "sampleName": args.name,
-    "programName": model_name_map.get(args.in_type.lower(), args.in_type),
-    "structFormat": model_format,
-    "model": model_name,
-    "modelData": model_data,
-    "plddtAverage": plddt_average,
-    "iptmScore": iptm_score,
-    "ipsaeScore": ipsae_score,
-    "chainwise": chainwise_matrix,
-    "chainwise_ipsae": chainwise_ipsae_matrix,
-    "residues": residue_list,
-    "pae": pae_payload,
-    "msa": msa_payload,
-    "entities": entity_map,
-}
-config_blob = (
-    '<script type="application/json" id="report-config">'
-    f"{script_safe_json_dumps(report_config)}</script>"
-)
-proteinfold_template = proteinfold_template.replace(
-    "</head>", f"{config_blob}\n  </head>", 1
-)
-
-# The template marks optional sections with *-placeholder markers; the Python
-# side swaps in mount points for data that exists and strips the whole section
-# otherwise, so the page never shows empty panels.
-if msa_payload is not None:
     proteinfold_template = proteinfold_template.replace(
-        '<div id="seq_cov_placeholder"></div>',
-        '<div id="msa-root" class="w-full"></div>',
+        "</head>", f"{config_blob}\n  </head>", 1
     )
-else:
-    pattern = r'<section[^>]*id="seq_coverage_container".*?</section>'
-    proteinfold_template = re.sub(pattern, "", proteinfold_template, flags=re.DOTALL)
 
-if pae_payload is not None:
-    proteinfold_template = proteinfold_template.replace(
-        '<div id="pae_placeholder"></div>',
-        '<div id="pae-root" class="w-full"></div>',
+    # The template marks optional sections with *-placeholder markers; the
+    # Python side swaps in mount points for data that exists and strips the
+    # whole section otherwise, so the page never shows empty panels.
+    if msa_payload is not None:
+        proteinfold_template = proteinfold_template.replace(
+            '<div id="seq_cov_placeholder"></div>',
+            '<div id="msa-root" class="w-full"></div>',
+        )
+    else:
+        pattern = r'<section[^>]*id="seq_coverage_container".*?</section>'
+        proteinfold_template = re.sub(pattern, "", proteinfold_template, flags=re.DOTALL)
+
+    if pae_payload is not None:
+        proteinfold_template = proteinfold_template.replace(
+            '<div id="pae_placeholder"></div>',
+            '<div id="pae-root" class="w-full"></div>',
+        )
+    else:
+        pattern = r'<section[^>]*id="pae_container".*?</section>'
+        proteinfold_template = re.sub(pattern, "", proteinfold_template, flags=re.DOTALL)
+
+    with open(
+        f"{output_dir}/{name}_{file_tag.lower()}_report.html", "w"
+    ) as out_file:
+        out_file.write(proteinfold_template)
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--type", dest="in_type")
+    parser.add_argument(
+        "--generate_tsv", choices=["y", "n"], default="n", dest="generate_tsv"
     )
-else:
-    pattern = r'<section[^>]*id="pae_container".*?</section>'
-    proteinfold_template = re.sub(pattern, "", proteinfold_template, flags=re.DOTALL)
+    parser.add_argument("--manifest", required=True,
+                        help="TSV: sample_id, packed scalars store, packed arrays store")
+    parser.add_argument("--struct-ext", dest="struct_ext", default="cif", choices=["cif", "pdb"])
+    parser.add_argument("--output_dir", dest="output_dir")
+    parser.add_argument("--html_template", dest="html_template")
+    parser.add_argument("--version", action="version", version=f"{version}")
+    parser.set_defaults(output_dir="")
+    parser.set_defaults(in_type="af3")
+    args = parser.parse_args()
+
+    sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+    import extract_metrics
+    import metrics_store
+
+    with open(args.manifest) as handle:
+        rows = [line.rstrip("\n").split("\t") for line in handle if line.strip()]
+
+    for fields in rows:
+        if len(fields) != 4:
+            sys.exit(f"generate_report: malformed manifest line: {fields}")
+        sample_id, scalars_path, arrays_path, file_tag = fields
+
+        struct_files = extract_metrics.sort_paths_by_rank(
+            glob.glob(f"{sample_id}_rank_*.{args.struct_ext}")
+        )
+        if not struct_files:
+            sys.exit(f"generate_report: no ranked structures staged for {sample_id}")
+
+        scalar_records = list(metrics_store.read_scalars(scalars_path))
+        with metrics_store.ArrayStore(arrays_path) as array_store:
+            render_sample_report(
+                name=sample_id,
+                in_type=args.in_type,
+                file_tag=file_tag,
+                struct_files=struct_files,
+                msa_path=f"{sample_id}.a3m",
+                scalar_records=scalar_records,
+                array_store=array_store,
+                html_template=args.html_template,
+                output_dir=args.output_dir,
+                generate_tsv=args.generate_tsv,
+                entity_map=read_entity_map_from_store(scalar_records, sample_id),
+            )
+        print(f"generate_report: rendered report for {sample_id}")
+
+    print(f"generate_report: rendered {len(rows)} report(s)")
+    return 0
 
 
-with open(
-    f"{args.output_dir}/{args.name}_{file_tag.lower()}_report.html", "w"
-) as out_file:
-    out_file.write(proteinfold_template)
+if __name__ == "__main__":
+    sys.exit(main())
