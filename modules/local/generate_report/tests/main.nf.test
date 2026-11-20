@@ -12,55 +12,50 @@ nextflow_process {
 
     test("report generation carries full config, injection-safe blob, and clean download naming") {
         setup {
-            // The batched module derives per-sample file names from the
-            // sanitised sample id (the inference module's naming invariant),
-            // so stage the fixtures under those names.
-            def fixtures = ['msa': 'DUMMY_MSA.tsv', 'pae': 'DUMMY_PAE.tsv',
-                            'chainwise_ipsae': 'DUMMY_CHAINWISE_IPSAE.tsv']
-            fixtures.each { metric, fixture ->
-                file("$outputDir/S1_${metric}.tsv").bytes = file("${projectDir}/tests/fixtures/${fixture}").bytes
-            }
-            // The chainwise store carries an injection payload in a chain
-            // label; the report must escape it (asserted below).
+            // The packed-flow module reads the packed metric stores (built
+            // from the legacy per-rank TSV fixtures by
+            // tests/make_packed_store.py) plus the raw a3m ColabFold wrote.
+            // The chainwise iPTM store carries an injection payload in a
+            // chain label; the report must escape it (asserted below).
             def payload = '</script><img src=x onerror=alert(1)>'
-            file("$outputDir/S1_chainwise.tsv").text =
-                "0\t1\t2\t3\t4\n" +
-                "${payload}:A\t0.3810\t0.3790\t0.3850\t0.3770\t0.3830\n" +
-                "A:B\t0.6170\t0.6160\t0.6100\t0.6060\t0.6060\n"
-            // Ranked-score stores parse integer rank rows; only rank 0 is
-            // populated so the second model reads back as 'n/a'.
-            ['iptm', 'ipsae'].each { metric ->
-                file("$outputDir/S1_${metric}.tsv").text = '0\t0.725\n'
-            }
+            // Ranked-score stores: only rank 0 is populated so a second
+            // model would read back as 'n/a'.
             // The entity map drives the report's Entity colouring mode; the
             // chains must match the fixture structure's chain id (A).
-            file("$outputDir/S1_entities.json").text = '{"entities": [{"label": "A", "chains": ["A"]}]}'
-            // Minimal single-residue PDBs: the generator only needs parseable
-            // _atom_site records for the coverage/LDDT plumbing.
+            // Minimal single-residue PDBs: the generator only needs
+            // parseable _atom_site records for the coverage/LDDT plumbing.
             def pdb_text = { serial -> String.format(
                 "ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f%6.2f%6.2f           C\nEND\n",
                 serial, 1, 11.0 + serial * 0.1, 12.0, 13.0, 1.00d, 90.00d) }
             [0, 1].each { rank ->
                 file("$outputDir/S1_rank_${rank}.pdb").text = pdb_text(rank + 11)
             }
+            file("$outputDir/S1.a3m").text = '>S1\n' + ('A' * 20) + '\n'
+            def generator = [
+                'python3', "$projectDir/tests/make_packed_store.py",
+                '--sample-id', 'S1',
+                '--out-prefix', "$outputDir/S1",
+                '--pae', "rank_0=$projectDir/tests/fixtures/DUMMY_PAE.tsv",
+                '--scores', 'rank_0=0.725',
+                '--ipsae', 'rank_0=0.725',
+                '--chainwise-iptm', "rank_0=${payload}:A=0.3810;A:B=0.6170",
+                '--chainwise-ipsae', 'rank_0=A:B=0.6170;B:A=0.6160',
+                '--entities', '[{"label": "A", "chains": ["A"]}]'
+            ].execute()
+            assert generator.waitFor() == 0 : generator.err.text
         }
 
         when {
             process {
                 """
                 // Batch form: one sample in the batch, every slot a list.
-                // The setup stages every fixture under the sanitised sample
-                // id the inference module bakes into its output names.
                 input[0] = tuple(
                     [[id: 'S1', model: 'boltz2', mode_short: 'bz2', msa_short: 'msa']],
                     [file("$outputDir/S1_rank_0.pdb", checkIfExists: true), file("$outputDir/S1_rank_1.pdb", checkIfExists: true)],
-                    [file("$outputDir/S1_msa.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_pae.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_iptm.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_ipsae.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_chainwise.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_chainwise_ipsae.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_entities.json", checkIfExists: true)]
+                    [file("$outputDir/S1.a3m", checkIfExists: true)],
+                    [file("$outputDir/S1_metrics.jsonl.gz", checkIfExists: true), file("$outputDir/S1_metrics.npz", checkIfExists: true)],
+                    'S1\tS1_metrics.jsonl.gz\tS1_metrics.npz\tbz2_msa',
+                    'pdb'
                 )
                 input[1] = file("${projectDir}/assets/report_template.html", checkIfExists: true)
                 """
@@ -100,7 +95,7 @@ nextflow_process {
             assert html.contains("matrix-mode-toggle") && html.contains("drawScoreBlocks")
             assert config.residues.every { it.size() == 5 }
             assert html.contains("color-mode-toggle") && html.contains("chain-element")
-            // The inference module's entity map feeds the Entity colouring
+            // The packed store's entity map feeds the Entity colouring
             assert config.entities == [["label": "A", "chains": ["A"]]]
         }
     }

@@ -42,6 +42,12 @@ def main():
     parser.add_argument("--plddt", default="", help="rank_<n>=<tsv path with one float per residue>")
     parser.add_argument("--pae", default="", help="rank_<n>=<tsv matrix path>")
     parser.add_argument("--scores", default="", help="rank_<n>=<float> shared by ptm/iptm")
+    parser.add_argument("--ipsae", default="", help="rank_<n>=<float> global ipSAE")
+    parser.add_argument(
+        "--entities", default=None,
+        help="JSON list of entity groups ({'label', 'chains'}) recorded as "
+             "the sample's entity map",
+    )
     parser.add_argument("--chainwise-iptm", default="", help="rank_<n>=<chainA>:<chainB>=<float>,...")
     parser.add_argument("--chainwise-ipsae", default="", help="rank_<n>=<chainA>:<chainB>=<float>,...")
     args = parser.parse_args()
@@ -49,6 +55,7 @@ def main():
     plddt = parse_rank_spec(args.plddt)
     pae = parse_rank_spec(args.pae)
     scores = parse_rank_spec(args.scores)
+    ipsae = parse_rank_spec(args.ipsae)
     chainwise_iptm = parse_rank_spec(args.chainwise_iptm)
     chainwise_ipsae = parse_rank_spec(args.chainwise_ipsae)
 
@@ -64,6 +71,17 @@ def main():
         records.append({
             "sample_id": args.sample_id, "rank": rank, "metric": "iptm",
             "chain_pair": None, "value": float(value),
+        })
+    for rank, value in sorted(ipsae.items()):
+        records.append({
+            "sample_id": args.sample_id, "rank": rank, "metric": "ipsae",
+            "chain_pair": None, "value": float(value),
+        })
+    if args.entities:
+        import json as _json
+        records.append({
+            "sample_id": args.sample_id, "rank": 0, "metric": "entities",
+            "chain_pair": None, "value": _json.loads(args.entities),
         })
     for rank, spec in sorted(chainwise_iptm.items()):
         for pair, value in (item.split("=") for item in spec.split(";")):
