@@ -3,7 +3,23 @@ process COLABFOLD2_INFERENCE_BATCH {
     label 'process_medium'
     label 'process_gpu'
 
-    container "ghcr.io/jscgh/proteinfold_colabfold:af3-preview-e9e8bd0"
+    container "ghcr.io/tlitfin/proteinfold_colabfold:af3-preview-38683c2"
+
+    // The compiled-kernel cache lives outside the work directory and is only
+    // referenced inside the script, so container autoMounts never sees it:
+    // bind it explicitly so users don't have to pass --singularity-args.
+    // A bind source must exist before the container starts, which the
+    // pipeline guarantees by creating it on the host at launch.
+    containerOptions {
+        if (params.colabfold2_compile_cache) {
+            def dir = params.colabfold2_compile_cache
+            if (workflow.containerEngine in ['singularity', 'apptainer']) {
+                "--bind ${dir}"
+            } else if (workflow.containerEngine == 'docker') {
+                "-v ${dir}:${dir}"
+            }
+        }
+    }
 
     input:
     tuple val(batch_meta), path(query_files), val(model_type), val(use_esm), path(params_path)
@@ -18,14 +34,14 @@ process COLABFOLD2_INFERENCE_BATCH {
     tuple val(batch_meta), path("*_ptm.tsv")                   , optional: true, emit: ptms
     tuple val(batch_meta), path("*_iptm.tsv")                  , optional: true, emit: iptms
     tuple val(batch_meta), path("*_ipsae.tsv")                 , optional: true, emit: ipsaes
-    tuple val(batch_meta), path("*_chainwise_iptm.tsv")        , optional: true, emit: chainwise_iptms
+    tuple val(batch_meta), path("*_chainwise.tsv")             , optional: true, emit: chainwise
     tuple val(batch_meta), path("*_chainwise_ipsae.tsv")       , optional: true, emit: chainwise_ipsaes
     tuple val(batch_meta), path("*_plddt.tsv")                 , emit: plddt
     tuple val(batch_meta), path("*_confidence.tsv")            , emit: confidence
     tuple val(batch_meta), path("raw/*_scores_rank_*.json")    , optional: true, emit: scores
     path "raw/**"                                              , optional: true, emit: raw
     tuple val("${task.process}"), val('colabfold'), eval("python3 -c 'import importlib.metadata; print(importlib.metadata.version(\"colabfold\"))' 2>/dev/null || echo \"unknown\""), emit: versions_colabfold, topic: versions
-    tuple val("${task.process}"), val('colabfold_commit'), val('e9e8bd0b8b6c26f9865808070342d0d785dada2e'), emit: versions_colabfold_commit, topic: versions
+    tuple val("${task.process}"), val('colabfold_commit'), val('38683c21700408b6a29cf395e8ef07cf109fcb91'), emit: versions_colabfold_commit, topic: versions
     tuple val("${task.process}"), val('alphafold3_colabfold'), eval("python3 -c 'import importlib.metadata; print(importlib.metadata.version(\"alphafold3-colabfold\"))' 2>/dev/null || echo \"unknown\""), emit: versions_alphafold3_colabfold, topic: versions
     tuple val("${task.process}"), val('jax'), eval("python3 -c 'import jax; print(jax.__version__)' 2>/dev/null || echo \"unknown\""), emit: versions_jax, topic: versions
 
@@ -41,6 +57,11 @@ process COLABFOLD2_INFERENCE_BATCH {
     def precision = task.ext.weights_precision ?: 'fp32'
     // Forward the global --random_seed; colabfold_batch defaults to 0 anyway.
     def random_seed_arg = params.random_seed != null ? "--random-seed ${params.random_seed}" : ''
+    // Persistent JIT cache for the AF3-family backends: their pinned build has no
+    // native compile-cache consumption, so jax's own persistent compilation cache
+    // (JAX_COMPILATION_CACHE_DIR) covers them. The AlphaFold2 backends get
+    // colabfold's per-shape executable cache via the --compile-cache ext.args entry.
+    def compile_cache = params.colabfold2_compile_cache ?: ''
     // The alphafold2 backends write PDB structures; the AF3-family writes mmCIF.
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
     def shell_quote = { name -> "'" + name.replace("'", "'\\''") + "'" }
@@ -75,7 +96,7 @@ if ! command -v colabfold_batch >/dev/null 2>&1; then
     echo "COLABFOLD2_INFERENCE_BATCH: colabfold_batch is missing or not executable on the container PATH" >&2
     exit 1
 fi
-if ! python3 -c 'import colabfold, jax'; then
+if ! python3 -c 'import colabfold, colabfold.alphafold3.predict, jax'; then
     echo "COLABFOLD2_INFERENCE_BATCH: runtime import validation failed (colabfold/jax not importable, see traceback above)" >&2
     exit 1
 fi
@@ -125,11 +146,16 @@ def _register_missing_gpu_kinds():
 _register_missing_gpu_kinds()
 EOF
 export PYTHONPATH="\$PWD\${PYTHONPATH:+:\$PYTHONPATH}"
+if [ '${compile_cache}' != '' ]; then
+    mkdir -p '${compile_cache}'
+    export JAX_COMPILATION_CACHE_DIR='${compile_cache}'
+fi
 
 mkdir raw
-colabfold_batch \\
+colabfold_batch_af3_chainwise.py \\
     --model-type ${model_type} \\
     ${use_esm_arg} \\
+    --calc-extra-ptm \\
     --num-recycle ${num_recycles} \\
     --weights-precision ${precision} \\
     --data "${params_path}" \\
@@ -164,7 +190,7 @@ while IFS= read -r id; do
         touch "\${id}_colabfold2_msa.tsv"
     fi
 
-    for metric in 1_pae ptm iptm ipsae chainwise_iptm chainwise_ipsae plddt; do
+    for metric in 1_pae ptm iptm ipsae chainwise chainwise_ipsae plddt; do
         [ -f "\${id}_\${metric}.tsv" ] || touch "\${id}_\${metric}.tsv"
     done
     cp "\${id}_plddt.tsv" "\${id}_confidence.tsv"
@@ -173,7 +199,7 @@ done < sample_ids.txt
 cat <<-END_VERSIONS > versions.yml
 "${task.process}":
     colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
-    colabfold_commit: e9e8bd0b8b6c26f9865808070342d0d785dada2e
+    colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
     alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
     jax: \$(python3 -c 'import jax; print(jax.__version__)' 2>/dev/null || echo unknown)
 END_VERSIONS
@@ -191,7 +217,7 @@ END_VERSIONS
     touch "${meta.id}_ptm.tsv"
     touch "${meta.id}_iptm.tsv"
     touch "${meta.id}_ipsae.tsv"
-    touch "${meta.id}_chainwise_iptm.tsv"
+    touch "${meta.id}_chainwise.tsv"
     touch "${meta.id}_chainwise_ipsae.tsv"
     touch "${meta.id}_plddt.tsv"
     touch "${meta.id}_confidence.tsv"
@@ -203,7 +229,7 @@ ${stub_commands}
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
         colabfold: 1.6.3
-        colabfold_commit: e9e8bd0b8b6c26f9865808070342d0d785dada2e
+        colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
         alphafold3_colabfold: 3.1.18
         jax: unknown
     END_VERSIONS
