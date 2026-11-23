@@ -12,16 +12,16 @@ nextflow_process {
 
     test("report generation carries full config, injection-safe blob, and clean download naming") {
         setup {
-            // The packed-flow module reads the packed metric stores (built
-            // from the legacy per-rank TSV fixtures by
-            // tests/make_packed_store.py) plus the raw a3m ColabFold wrote.
-            // The chainwise iPTM store carries an injection payload in a
-            // chain label; the report must escape it (asserted below).
-            def payload = '</script><img src=x onerror=alert(1)>'
-            // Ranked-score stores: only rank 0 is populated so a second
-            // model would read back as 'n/a'.
-            // The entity map drives the report's Entity colouring mode; the
-            // chains must match the fixture structure's chain id (A).
+            // The packed-flow module reads the packed metric stores plus the
+            // raw a3m ColabFold wrote. The store pair is pre-generated under
+            // tests/fixtures/packed_stores/ (regenerable with
+            // tests/make_packed_store.py): it carries the rank-0 PAE matrix
+            // (tests/fixtures/DUMMY_PAE.tsv), ptm/iptm/ipsae 0.725, a
+            // chainwise iPTM store whose chain label is an injection payload
+            // (the report must escape it; asserted below), the chainwise
+            // ipSAE A:B/B:A matrix, and the entity map driving the report's
+            // Entity colouring (chains must match the fixture structure's
+            // chain id, A).
             // Minimal single-residue PDBs: the generator only needs
             // parseable _atom_site records for the coverage/LDDT plumbing.
             def pdb_text = { serial -> String.format(
@@ -31,18 +31,6 @@ nextflow_process {
                 file("$outputDir/S1_rank_${rank}.pdb").text = pdb_text(rank + 11)
             }
             file("$outputDir/S1.a3m").text = '>S1\n' + ('A' * 20) + '\n'
-            def generator = [
-                'python3', "$projectDir/tests/make_packed_store.py",
-                '--sample-id', 'S1',
-                '--out-prefix', "$outputDir/S1",
-                '--pae', "rank_0=$projectDir/tests/fixtures/DUMMY_PAE.tsv",
-                '--scores', 'rank_0=0.725',
-                '--ipsae', 'rank_0=0.725',
-                '--chainwise-iptm', "rank_0=${payload}:A=0.3810;A:B=0.6170",
-                '--chainwise-ipsae', 'rank_0=A:B=0.6170;B:A=0.6160',
-                '--entities', '[{"label": "A", "chains": ["A"]}]'
-            ].execute()
-            assert generator.waitFor() == 0 : generator.err.text
         }
 
         when {
@@ -53,7 +41,7 @@ nextflow_process {
                     [[id: 'S1', model: 'boltz2', mode_short: 'bz2', msa_short: 'msa']],
                     [file("$outputDir/S1_rank_0.pdb", checkIfExists: true), file("$outputDir/S1_rank_1.pdb", checkIfExists: true)],
                     [file("$outputDir/S1.a3m", checkIfExists: true)],
-                    [file("$outputDir/S1_metrics.jsonl.gz", checkIfExists: true), file("$outputDir/S1_metrics.npz", checkIfExists: true)],
+                    [file("$projectDir/tests/fixtures/packed_stores/S1_metrics.jsonl.gz", checkIfExists: true), file("$projectDir/tests/fixtures/packed_stores/S1_metrics.npz", checkIfExists: true)],
                     'S1\tS1_metrics.jsonl.gz\tS1_metrics.npz\tbz2_msa',
                     'pdb'
                 )

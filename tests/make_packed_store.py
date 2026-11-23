@@ -95,13 +95,17 @@ def main():
             "chain_pair": None, "value": int(args.msa_depth),
         })
     for rank, spec in sorted(chainwise_iptm.items()):
-        for pair, value in (item.split("=") for item in spec.split(";")):
+        # rpartition: a chain label may itself carry '=' (the injection
+        # payload fixture does), so the value separator is the LAST one.
+        for pair, value in (item.rpartition("=")[::2] for item in spec.split(";")):
             records.append({
                 "sample_id": args.sample_id, "rank": rank, "metric": "chainwise_iptm",
                 "chain_pair": pair, "value": float(value),
             })
     for rank, spec in sorted(chainwise_ipsae.items()):
-        for pair, value in (item.split("=") for item in spec.split(";")):
+        # rpartition: a chain label may itself carry '=' (the injection
+        # payload fixture does), so the value separator is the LAST one.
+        for pair, value in (item.rpartition("=")[::2] for item in spec.split(";")):
             records.append({
                 "sample_id": args.sample_id, "rank": rank, "metric": "chainwise_ipsae",
                 "chain_pair": pair, "value": float(value),
