@@ -62,24 +62,10 @@ nextflow run nf-core/proteinfold \
 
 Two mechanisms share the directory:
 
-- The AlphaFold2 backends keep colabfold's own per-shape executable cache
-  (`--compile-cache`). Entries are keyed by GPU, driver and package versions
-  and by the model config and input shapes, and are only written when fused
-  kernels are enabled (`--use-fast-kernels`, e.g. via
-  `--colabfold2_kernel_backend pallas`); the bundled `colabfold_compile`
-  utility can pre-fill or prune the directory (`colabfold_compile --clean`
-  removes entries left behind by upgrades).
-- The AlphaFold3-family backends compile once per sequence-length bucket; the
-  directory is exported as `JAX_COMPILATION_CACHE_DIR` so JAX's persistent
-  compilation cache reuses those compiled kernels across tasks and runs.
+- ColabFold's native executable cache (`--compile-cache`) supports the AlphaFold2 and AlphaFold3 backends when compatible fast or inexact kernels are enabled. Entries are keyed by the installation (including GPU, driver and package versions), model configuration and input shapes. For AlphaFold3, environment switches detected by upstream's `env_switches()` check disable native caching. The bundled `colabfold_compile` utility can pre-fill or prune the directory (`colabfold_compile --clean` removes entries belonging to other installations, including those left behind by upgrades).
+- The directory is also exported as `JAX_COMPILATION_CACHE_DIR`, enabling JAX's separate persistent compilation cache. This complements the native cache; setting this environment variable does not override `--compile-cache`.
 
-The directory is bound into the inference containers automatically (the
-pipeline creates it on the host at launch if it does not exist yet), so no
-custom `--singularity-args` are needed. It is deliberately _not_ staged into
-the task directories: staged inputs are hashed, and a cache that grows over
-time would then invalidate `-resume` on every run. This way tasks hash only
-the directory's path, and the cache contents can evolve freely between
-resumed runs.
+The directory is bound into Docker, Podman, Singularity and Apptainer inference containers automatically (the pipeline creates it on the host at launch if it does not exist yet), so no custom container bind arguments are needed. With caching enabled, other container engines, including Shifter and Charliecloud, are rejected explicitly. Non-container execution can use the cache directly. The directory is deliberately _not_ staged into task directories: staged inputs are hashed, and a cache that grows over time would then invalidate `-resume` on every run. Tasks hash only the directory's path, so the cache contents can evolve freely between resumed runs.
 
 Relative cache paths resolve against the Nextflow launch directory. Paths containing spaces or apostrophes are supported; `:` and `,` are rejected because they are container bind delimiters.
 
