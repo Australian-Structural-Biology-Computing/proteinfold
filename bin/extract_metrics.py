@@ -93,10 +93,7 @@ def read_structure_polymer_sequences(struct_file):
                     continue
                 if hetflag == " ":
                     has_polymer = True
-                try:
-                    letters.append(PDB.Polypeptide.three_to_one(residue.resname))
-                except (ValueError, KeyError):
-                    letters.append("X")
+                letters.append(PDB.Polypeptide.protein_letters_3to1.get(residue.resname.upper(), "X"))
             # A chain whose residues are all HETATM records is a ligand (or an
             # exotic single-modified-residue chain, which the sequence match
             # below would reject anyway, falling back to the collapsed MSA).
