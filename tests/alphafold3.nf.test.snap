@@ -80,7 +80,7 @@
                 "T1026_alphafold3_report.html:md5,d41d8cd98f00b204e9800998ecf8427e"
             ]
         ],
-        "timestamp": "2026-11-23T12:18:27.061504943",
+        "timestamp": "2026-11-30T15:57:53.804543593",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "26.10.6"

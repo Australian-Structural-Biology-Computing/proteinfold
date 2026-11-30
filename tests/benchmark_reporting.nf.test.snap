@@ -1,0 +1,89 @@
+{
+    "retains separate seeds and includes missing predictions in CSV": {
+        "content": [
+            [
+                "sample",
+                "mode",
+                "run_id",
+                "method_id",
+                "configuration_id",
+                "weights_id",
+                "msa_type",
+                "seed",
+                "selection_rule",
+                "execution_status",
+                "evaluation_status",
+                "failure_reason",
+                "scoring_scope",
+                "reference_residues",
+                "model_residues",
+                "scored_residues",
+                "reference_coverage",
+                "model_coverage",
+                "lddt",
+                "tm_score",
+                "mask_policy",
+                "reference_sha256",
+                "model_sha256",
+                "mask_sha256",
+                "ost_version",
+                "settings_json"
+            ],
+            [
+                {
+                    "sample": "missing",
+                    "mode": "esmfold",
+                    "weights_id": "fixture-v1",
+                    "msa_type": "hmmer",
+                    "seed": "0",
+                    "selection_rule": "model_selected_top_rank",
+                    "execution_status": "unknown",
+                    "evaluation_status": "not_evaluated",
+                    "failure_reason": "no_top_ranked_prediction",
+                    "scoring_scope": "single_chain",
+                    "reference_coverage": "",
+                    "model_coverage": "",
+                    "lddt": "",
+                    "tm_score": ""
+                },
+                {
+                    "sample": "paired",
+                    "mode": "esmfold",
+                    "weights_id": "fixture-v1",
+                    "msa_type": "query_only",
+                    "seed": "0",
+                    "selection_rule": "model_selected_top_rank",
+                    "execution_status": "success",
+                    "evaluation_status": "scored",
+                    "failure_reason": "",
+                    "scoring_scope": "single_chain",
+                    "reference_coverage": "",
+                    "model_coverage": "",
+                    "lddt": "1.0",
+                    "tm_score": "1.0"
+                },
+                {
+                    "sample": "paired",
+                    "mode": "esmfold",
+                    "weights_id": "fixture-v1",
+                    "msa_type": "query_only",
+                    "seed": "1",
+                    "selection_rule": "model_selected_top_rank",
+                    "execution_status": "success",
+                    "evaluation_status": "scored",
+                    "failure_reason": "",
+                    "scoring_scope": "single_chain",
+                    "reference_coverage": "",
+                    "model_coverage": "",
+                    "lddt": "1.0",
+                    "tm_score": "1.0"
+                }
+            ]
+        ],
+        "timestamp": "2026-11-30T14:28:37.533849082",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}
