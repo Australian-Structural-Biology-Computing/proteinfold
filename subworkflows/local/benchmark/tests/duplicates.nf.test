@@ -1,0 +1,24 @@
+nextflow_workflow {
+    name "Test benchmarking rejects duplicate predictions"
+    script "subworkflows/local/benchmark/tests/duplicate_predictions_probe.nf"
+    workflow "DUPLICATE_PREDICTIONS_PROBE"
+
+    tag "subworkflows"
+    tag "benchmark"
+
+    test("rejects repeated emissions for the same sample and method") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+            }
+        }
+        then {
+            def stdout = workflow.stdout.join('\n')
+
+            assertAll(
+                { assert workflow.failed },
+                { assert stdout.contains('Benchmarking requires one predicted structure per sample and method: dup_sample, esmfold') }
+            )
+        }
+    }
+}

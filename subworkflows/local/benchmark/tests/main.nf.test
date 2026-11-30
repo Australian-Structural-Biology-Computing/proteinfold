@@ -1,0 +1,33 @@
+nextflow_workflow {
+    name "Test missing benchmark prediction warnings"
+    script "subworkflows/local/benchmark/tests/missing_predictions_probe.nf"
+    workflow "MISSING_PREDICTIONS_PROBE"
+
+    tag "subworkflows"
+    tag "benchmark"
+
+    test("warns for every referenced method that emits no prediction") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+            }
+        }
+        then {
+            def missing = workflow.out.missing.collect { it as List }.sort { a, b -> a[1] <=> b[1] }
+            def reports = workflow.out.missing_report.collect { it }
+            assert reports.size() == 1
+            def missing_rows = new File(reports[0].toString()).text.trim().readLines()
+
+            assertAll(
+                { assert workflow.success },
+                // Gaps must be durable output, not just log lines.
+                { assert missing_rows[0] == 'sample\tmethod' },
+                { assert missing_rows.tail().sort() == ['referenced_sample\tboltz', 'referenced_sample\tesmfold'] },
+                { assert missing == [
+                    ['referenced_sample', 'boltz'],
+                    ['referenced_sample', 'esmfold'],
+                ] }
+            )
+        }
+    }
+}
