@@ -74,11 +74,12 @@ class BenchmarkStructureTest(unittest.TestCase):
             result = json.loads(output.read_text()) if output.exists() else None
             return process, result
 
-    def test_rejects_multiple_chains(self):
+    def test_reports_multiple_chains_as_unsupported(self):
         process, result = self.run_comparison("AB", "A")
-        self.assertNotEqual(process.returncode, 0)
-        self.assertIn("exactly one protein chain", process.stderr)
-        self.assertIsNone(result)
+        self.assertEqual(process.returncode, 0, process.stderr)
+        self.assertEqual(result['execution_status'], 'success')
+        self.assertEqual(result['evaluation_status'], 'unsupported')
+        self.assertIsNone(result['tm_score'])
 
     def test_real_comparison_scores_identical_and_deformed_models(self):
         identical_process, identical = self.run_fixture_comparison(FIXTURES / "reference.pdb")
@@ -86,6 +87,9 @@ class BenchmarkStructureTest(unittest.TestCase):
         self.assertEqual(identical["status"], "SUCCESS")
         self.assertEqual(identical["lddt"], 1.0)
         self.assertEqual(identical["tm_score"], 1.0)
+        self.assertEqual(identical['evaluation_status'], 'scored')
+        self.assertEqual(identical['reference_coverage'], 1.0)
+        self.assertEqual(identical['scored_residues'], 20)
         self.assertEqual(identical["chain_mapping"], identical["usalign_mapping"])
 
         deformed_process, deformed = self.run_fixture_comparison(FIXTURES / "model_deformed.pdb")
@@ -105,21 +109,42 @@ class BenchmarkStructureTest(unittest.TestCase):
             "status": "SUCCESS", "model_chains": ["A"], "reference_chains": ["B"],
             "chain_mapping": {"B": "A"}, "usalign_mapping": {"B": "A"}, "lddt": 1.0, "tm_score": 0.8,
         }
+        original_compare = benchmark.compare
+
+        def compare(model, reference, output, scores=False):
+            return data if scores else original_compare(model, reference, output)
+
+        with patch.object(benchmark, 'compare', side_effect=compare):
+            for invalid in (None, True, float('nan'), 1.1):
+                data['tm_score'] = invalid
+                result = benchmark.evaluate(FIXTURES / 'reference.pdb', FIXTURES / 'reference.pdb')
+                self.assertEqual(result['evaluation_status'], 'unreliable_prediction')
+                self.assertIn('invalid tm_score', result['failure_reason'])
+                self.assertIsNone(result['lddt'])
+
+    def test_missing_residues_are_masked_in_either_direction(self):
         with tempfile.TemporaryDirectory() as tmp:
-            output = Path(tmp) / "scores.json"
-
-            def fake_run(command, check):
-                Path(command[command.index("-o") + 1]).write_text(json.dumps(data))
-
-            args = ["benchmark_structure.py", "--model", "model.pdb", "--reference", "ref.pdb", "--output", str(output)]
-            with patch.object(sys, "argv", args), patch.object(benchmark, "check_protein"), patch.object(
-                benchmark.subprocess, "run", side_effect=fake_run
-            ):
-                benchmark.main()
-                self.assertEqual(json.loads(output.read_text())["lddt"], 1.0)
-                data["tm_score"] = None
-                with self.assertRaisesRegex(ValueError, "invalid tm_score"):
-                    benchmark.main()
+            truncated = Path(tmp) / 'truncated.pdb'
+            truncated.write_text(''.join(
+                line for line in (FIXTURES / 'reference.pdb').read_text().splitlines(True)
+                if not line.startswith(('ATOM', 'HETATM')) or int(line[22:26]) not in (8, 9, 10)
+            ))
+            for model, reference, expected_ref, expected_model in [
+                (truncated, FIXTURES / 'reference.pdb', 0.85, 1.0),
+                (FIXTURES / 'reference.pdb', truncated, 1.0, 0.85),
+            ]:
+                output = Path(tmp) / 'score.json'
+                subprocess.run([sys.executable, str(SCRIPT), '--model', str(model),
+                                '--reference', str(reference), '--output', str(output)], check=True)
+                result = json.loads(output.read_text())
+                self.assertEqual(result['evaluation_status'], 'scored', result.get('failure_reason'))
+                self.assertEqual(result['scored_residues'], 17)
+                self.assertEqual(result['reference_coverage'], expected_ref)
+                self.assertEqual(result['model_coverage'], expected_model)
+                self.assertEqual(result['tm_score'], 1.0)
+                self.assertEqual(result['lddt'], 1.0)
+                excluded = result['residue_mask']['excluded_reference_residues' if expected_ref < 1 else 'excluded_model_residues']
+                self.assertEqual(excluded, ['A.10.', 'A.8.', 'A.9.'])
 
 
 if __name__ == "__main__":

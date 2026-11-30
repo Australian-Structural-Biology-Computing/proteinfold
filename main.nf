@@ -56,7 +56,7 @@ workflow NFCORE_PROTEINFOLD {
     main:
     ch_references = samplesheet
         .filter { meta, fasta -> meta.reference }
-        .map { meta, fasta -> [meta.id, meta.reference] }
+        .map { meta, fasta -> [meta.id, meta.reference, [msa_type: meta.msa_type]] }
     ch_samplesheet = samplesheet.map { meta, fasta ->
         def prediction_meta = meta.clone()
         prediction_meta.remove('reference')
@@ -567,8 +567,7 @@ workflow NFCORE_PROTEINFOLD {
     // POST PROCESSING: generate visualisation reports
     //
     // Called unconditionally: predictions for samples without a reference are dropped inside the
-    // subworkflow, and every reference-declaring sample must reach the single-chain checks in
-    // bin/benchmark_structure.py.
+    // subworkflow. Unsupported complexes are recorded after inference by the single-chain scorer.
     BENCHMARK(
         ch_top_ranked_model,
         ch_references,

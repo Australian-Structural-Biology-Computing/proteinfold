@@ -18,7 +18,7 @@ input:
   - ch_references:
       type: channel
       description: |
-        Structure of: [val(id), path(reference)]
+        Structure of: [val(id), path(reference), optional val(sample_metadata)]
         Reference structure for each sample that declares one in the samplesheet.
   - colabfold2_public_mode:
       type: string
@@ -39,8 +39,8 @@ output:
       type: channel
       description: |
         Structure of: [path(benchmark_summary.csv)]
-        CSV summary containing the sample, mode, lDDT, and TM-score for every completed benchmark.
-        The file is emitted once per run when at least one prediction is benchmarked and is written
+        CSV summary with configuration identity, settings, statuses, coverage, and masked scores.
+        Includes missing-prediction rows. Emitted when at least one reference is expected and written
         to `${params.outdir}/benchmark/benchmark_summary.csv`.
   - missing:
       type: channel

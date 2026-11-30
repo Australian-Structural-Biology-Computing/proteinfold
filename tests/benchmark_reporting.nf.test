@@ -1,0 +1,38 @@
+nextflow_workflow {
+    name "Benchmark configurations and raw CSV reporting"
+    script "tests/benchmark_reporting_probe.nf"
+    workflow "BENCHMARK_REPORTING_PROBE"
+    tag "benchmark"
+
+    test("retains separate seeds and includes missing predictions in CSV") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_methods = [esmfold: [weights_id: 'fixture-v1', msa_type: 'query_only']]
+            }
+        }
+        then {
+            assert workflow.success
+            def metadata = workflow.out.scores.collect { it[0].benchmark }
+            assert metadata.size() == 2
+            assert metadata.collect { it.method_id }.unique().size() == 1
+            assert metadata.collect { it.configuration_id }.unique().size() == 2
+            assert metadata.collect { it.seed }.sort() == [0, 1]
+            def lines = new File(workflow.out.summary[0].toString()).readLines()
+            assert lines.size() == 4
+            def columns = lines[0].split(',') as List
+            assert columns.containsAll(['configuration_id', 'execution_status', 'evaluation_status', 'reference_coverage', 'settings_json'])
+            def missing = lines.find { it.startsWith('missing,esmfold,') }.split(',')
+            assert missing[columns.indexOf('msa_type')] == 'hmmer'
+            assert missing[columns.indexOf('execution_status')] == 'unknown'
+            assert missing[columns.indexOf('evaluation_status')] == 'not_evaluated'
+            assert missing[columns.indexOf('tm_score')] == ''
+            def paired = lines.findAll { it.startsWith('paired,esmfold,') }
+            assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1']
+            assert paired.every { it.split(',')[columns.indexOf('evaluation_status')] == 'scored' }
+            metadata.each { meta ->
+                assert new File("$outputDir/out/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
+            }
+        }
+    }
+}

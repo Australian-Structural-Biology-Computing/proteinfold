@@ -14,15 +14,17 @@ process BENCHMARK_STRUCTURE {
     script:
     def quoted_model     = "'${model.toString().replace("'", "'\\''")}'"
     def quoted_reference = "'${reference.toString().replace("'", "'\\''")}'"
+    def metadata = groovy.json.JsonOutput.toJson(meta.benchmark ?: [:]).getBytes('UTF-8').encodeBase64().toString()
     """
     benchmark_structure.py \\
         --model ${quoted_model} \\
         --reference ${quoted_reference} \\
+        --metadata-base64 '${metadata}' \\
         --output benchmark.json
     """
 
     stub:
     """
-    echo '{"lddt": 1.0, "tm_score": 1.0}' > benchmark.json
+    echo '{"lddt": 1.0, "tm_score": 1.0, "execution_status": "success", "evaluation_status": "scored", "scoring_scope": "single_chain"}' > benchmark.json
     """
 }

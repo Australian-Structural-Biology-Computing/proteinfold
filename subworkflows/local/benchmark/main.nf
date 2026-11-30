@@ -20,9 +20,13 @@ workflow BENCHMARK {
         ? benchmark_strict
         : Boolean.parseBoolean(benchmark_strict?.toString() ?: 'false')
 
+    ch_reference_paths = ch_references.map { row -> tuple(row[0], row[1]) }
+    ch_reference_metadata = ch_references.map { row -> tuple(row[0], row.size() > 2 ? row[2] : [:]) }
+
     ch_normalized_predictions = ch_predictions.map { meta, structure ->
         def benchmark_meta = meta.clone()
         if (benchmark_meta.model == 'colabfold2') benchmark_meta.model = colabfold2_public_mode
+        benchmark_meta.benchmark = BenchmarkMetadata.describe(benchmark_meta, params)
         [benchmark_meta, structure]
     }
 
@@ -31,14 +35,14 @@ workflow BENCHMARK {
     // benchmarking and cannot trip its cardinality checks.
     ch_referenced_predictions = ch_normalized_predictions
         .map { meta, structure -> tuple(meta.id, meta, structure) }
-        .combine(ch_references, by: 0)
+        .combine(ch_reference_paths, by: 0)
         .map { _id, meta, structure, reference -> tuple(meta, structure, reference) }
 
-    // Aggregate by (sample, method) so repeated emissions of the same pair collapse into a single
+    // Aggregate by (sample, mode, configuration) so repeated emissions collapse into a single
     // list and are detected here, rather than each launching its own BENCHMARK_STRUCTURE task and
-    // silently colliding on the same published benchmark/<model>/<id>.json path.
+    // silently colliding on the same published benchmark/<mode>/<configuration>/<id>.json path.
     ch_grouped_predictions = ch_referenced_predictions
-        .map { meta, structure, reference -> tuple([meta.id, meta.model], meta, [structure], [reference]) }
+        .map { meta, structure, reference -> tuple([meta.id, meta.model, meta.benchmark.configuration_id], meta, [structure], [reference]) }
         .groupTuple()
         .map { key, metas, structures, references ->
             def first_meta = metas[0]
@@ -56,33 +60,13 @@ workflow BENCHMARK {
 
     // Collate the per-sample JSON outputs into a deterministic, user-facing table so benchmark
     // scores can be compared across modes without parsing each OpenStructure result separately.
-    ch_summary = BENCHMARK_STRUCTURE.out.scores
+    ch_completed_rows = BENCHMARK_STRUCTURE.out.scores
         .map { meta, score ->
             def result = new groovy.json.JsonSlurper().parse(score.toFile())
-            tuple(meta.id, meta.model, result.lddt, result.tm_score)
+            [sample: meta.id, mode: meta.model, run_id: workflow.sessionId.toString()] + meta.benchmark + result
         }
-        .collect(flat: false)
-        .filter { rows -> rows }
-        .map { rows ->
-            def csv_cell = { value ->
-                def text = value?.toString() ?: ''
-                text.contains(',') || text.contains('"') || text.contains('\n') || text.contains('\r')
-                    ? '"' + text.replace('"', '""') + '"'
-                    : text
-            }
-            def sorted_rows = rows.sort { left, right ->
-                (left[0].toString() <=> right[0].toString()) ?: (left[1].toString() <=> right[1].toString())
-            }
-            def csv_rows = sorted_rows.collect { row -> row.collect(csv_cell).join(',') }
-            ([ 'sample,mode,lddt,tm_score' ] + csv_rows).join('\n') + '\n'
-        }
-        .collectFile(
-            storeDir: "${params.outdir}/benchmark",
-            name: 'benchmark_summary.csv',
-            newLine: false
-        )
 
-    ch_expected_benchmark_pairs = ch_references
+    ch_expected_benchmark_pairs = ch_reference_paths
         .combine(channel.fromList(benchmark_models.unique()))
         .map { id, _reference, model ->
             tuple([id, model], id, model)
@@ -104,6 +88,33 @@ workflow BENCHMARK {
         .map { _pair, id, model, _observed ->
             tuple(id, model)
         }
+
+    // No output alone does not establish that inference crashed. Preserve that uncertainty.
+    ch_missing_rows = ch_missing_benchmark_pairs.combine(ch_reference_metadata, by: 0).map { id, model, sample_meta ->
+        [sample: id, mode: model, run_id: workflow.sessionId.toString(),
+         execution_status: 'unknown', evaluation_status: 'not_evaluated',
+         failure_reason: 'no_top_ranked_prediction', scoring_scope: 'single_chain'] +
+            BenchmarkMetadata.describe(sample_meta + [id: id, model: model], params)
+    }
+    def columns = ['sample', 'mode', 'run_id', 'method_id', 'configuration_id', 'weights_id',
+        'msa_type', 'seed', 'selection_rule', 'execution_status', 'evaluation_status',
+        'failure_reason', 'scoring_scope', 'reference_residues', 'model_residues',
+        'scored_residues', 'reference_coverage', 'model_coverage', 'lddt', 'tm_score',
+        'mask_policy', 'reference_sha256', 'model_sha256', 'mask_sha256', 'ost_version', 'settings_json']
+    ch_summary = ch_completed_rows.mix(ch_missing_rows)
+        .collect(flat: false)
+        .filter { rows -> rows }
+        .map { rows ->
+            def sorted_rows = rows.sort { a, b ->
+                (a.sample.toString() <=> b.sample.toString()) ?:
+                (a.mode.toString() <=> b.mode.toString()) ?:
+                (a.configuration_id.toString() <=> b.configuration_id.toString())
+            }
+            ([columns.join(',')] + sorted_rows.collect { row ->
+                columns.collect { column -> BenchmarkMetadata.csvCell(column == 'settings_json' ? groovy.json.JsonOutput.toJson(row.settings) : row[column]) }.join(',')
+            }).join('\n') + '\n'
+        }
+        .collectFile(storeDir: "${params.outdir}/benchmark", name: 'benchmark_summary.csv', newLine: false)
 
     if (!strict_benchmark) {
         ch_missing_benchmark_pairs.subscribe { id, model ->

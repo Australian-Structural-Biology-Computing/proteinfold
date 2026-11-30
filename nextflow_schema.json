@@ -96,6 +96,19 @@
                     "type": "integer",
                     "description": "Global random seed for modules that natively support explicit seeding: alphafold2, boltz, and colabfold."
                 },
+                "benchmark_methods": {
+                    "type": "object",
+                    "default": {},
+                    "description": "Reporting labels keyed by public mode: weights_id and msa_type. Does not change inference.",
+                    "additionalProperties": {
+                        "type": "object",
+                        "properties": {
+                            "weights_id": { "type": "string" },
+                            "msa_type": { "type": "string" }
+                        },
+                        "additionalProperties": false
+                    }
+                },
                 "benchmark_strict": {
                     "type": "boolean",
                     "default": true,

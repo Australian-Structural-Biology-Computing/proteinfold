@@ -26,14 +26,26 @@ T1026,https://raw.githubusercontent.com/nf-core/test-datasets/proteinfold/testda
 
 The samplesheet can have as many columns as you desire, however, there is a strict requirement for the first 2 columns to match those defined in the table below:
 
-| Column      | Description                                                                                                         |
-| ----------- | ------------------------------------------------------------------------------------------------------------------- |
-| `id`        | Custom sequence name. Spaces in sequence names are automatically converted to underscores (`_`).                    |
-| `fasta`     | Full path to fasta file for the provided sequence. File has to have the extension ".fasta" or ".fa".                |
-| `msa`       | Optional full path to an A3M MSA file for ColabFold. When provided, ColabFold uses it instead of generating an MSA. |
-| `reference` | Optional path to an experimental single-chain protein structure (`.pdb`, `.cif`, or `.mmcif`).                      |
+| Column      | Description                                                                                                            |
+| ----------- | ---------------------------------------------------------------------------------------------------------------------- |
+| `id`        | Custom sequence name. Spaces in sequence names are automatically converted to underscores (`_`).                       |
+| `fasta`     | Full path to fasta file for the provided sequence. File has to have the extension ".fasta" or ".fa".                   |
+| `msa`       | Optional full path to an A3M MSA file for ColabFold. When provided, ColabFold uses it instead of generating an MSA.    |
+| `reference` | Optional reference structure (`.pdb`, `.cif`, or `.mmcif`); only single protein chains are currently scored.           |
+| `msa_type`  | Optional reporting label for the supplied MSA, such as `query_only`, `hmmer`, or `mmseqs2`. Does not change inference. |
 
 An [example samplesheet](../assets/samplesheet.csv) has been provided with the pipeline.
+
+Benchmark labels can also be supplied per public mode in a Nextflow config:
+
+```groovy
+params.benchmark_methods = [
+    colabfold: [weights_id: 'my-af2-weight-release', msa_type: 'hmmer'],
+    esmfold: [weights_id: 'esmfold-v1', msa_type: 'query_only']
+]
+```
+
+These are provenance labels, not controls for generating an MSA or choosing weights. Supply the actual inputs/settings through the existing mode options. A sample's `msa_type` overrides the mode label. Unspecified weights and MSA strategies remain `unspecified` (ESMFold defaults to `query_only`); a reporting label does not verify weight-file contents. Method IDs hash mode, weight label, and MSA label. Configuration IDs additionally hash recorded mode settings and the requested seed. Running each seed separately produces separate configuration IDs; this feature does not launch a seed sweep. Seed application still depends on backend support. Settings supplied only through arbitrary process command overrides are not automatically captured: record these in the run configuration and use distinct labels when necessary. See [benchmark outputs](output.md#benchmarking) for masking and failure semantics.
 
 For ColabFold, add an `msa` column containing one A3M file per sample. Samples with an `msa` entry bypass both local MMseqs2 search and the MSA server; samples without one retain the selected default MSA path.
 
