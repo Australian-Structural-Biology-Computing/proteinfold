@@ -23,8 +23,10 @@ process COLABFOLD2_INFERENCE {
             def quoted_dir = "'" + dir.replace("'", "'\\''") + "'"
             if (workflow.containerEngine in ['singularity', 'apptainer']) {
                 "--bind ${quoted_dir}"
-            } else if (workflow.containerEngine == 'docker') {
+            } else if (workflow.containerEngine in ['docker', 'podman']) {
                 "-v ${quoted_dir}:${quoted_dir}"
+            } else if (workflow.containerEngine) {
+                error("--colabfold2_compile_cache does not support container engine '${workflow.containerEngine}'")
             }
         }
     }
@@ -65,10 +67,9 @@ process COLABFOLD2_INFERENCE {
     def precision = task.ext.weights_precision ?: 'fp32'
     // Forward the global --random_seed; colabfold_batch defaults to 0 anyway.
     def random_seed_arg = params.random_seed != null ? "--random-seed ${params.random_seed}" : ''
-    // Persistent JIT cache for the AF3-family backends: their pinned build has no
-    // native compile-cache consumption, so jax's own persistent compilation cache
-    // (JAX_COMPILATION_CACHE_DIR) covers them. The AlphaFold2 backends get
-    // colabfold's per-shape executable cache via --compile-cache.
+    // ColabFold's native executable cache supports AlphaFold2 and AlphaFold3
+    // when compatible kernels are enabled. JAX_COMPILATION_CACHE_DIR also
+    // enables JAX's separate persistent compilation cache.
     // Same canonicalisation as the containerOptions bind above: the script
     // text carries the absolute path so the mount and the flags always agree.
     def compile_cache = params.colabfold2_compile_cache ? file(params.colabfold2_compile_cache).toAbsolutePath().toString() : ''
