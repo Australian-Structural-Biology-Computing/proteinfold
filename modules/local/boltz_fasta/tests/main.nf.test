@@ -24,10 +24,12 @@ nextflow_process {
         }
 
         then {
-            assertAll(
-                { assert process.success },
-                { assert snapshot(process.out).match() }
-            )
+            // Fail before snapshot recording if execution produced no usable output.
+            assert process.success
+            assert process.out.boltz_yaml.size() == 1
+            assert new File(process.out.boltz_yaml[0][1].toString()).length() > 0
+            // Capture the conversion result; Python version varies with the execution profile.
+            assert snapshot(process.out.boltz_yaml).match()
         }
     }
 

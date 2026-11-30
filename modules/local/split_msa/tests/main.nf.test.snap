@@ -14,10 +14,10 @@
                 ]
             ]
         ],
-        "timestamp": "2026-09-22T17:03:30.88743186",
+        "timestamp": "2026-11-30T17:32:21.174230703",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.04.6"
+            "nextflow": "25.10.4"
         }
     },
     "splits msa from af3 json with renamed chains using yaml template": {
@@ -36,10 +36,10 @@
                 ]
             ]
         ],
-        "timestamp": "2026-09-22T17:03:41.579716347",
+        "timestamp": "2026-11-30T17:32:26.476141868",
         "meta": {
             "nf-test": "0.9.5",
-            "nextflow": "26.04.6"
+            "nextflow": "25.10.4"
         }
     }
 }

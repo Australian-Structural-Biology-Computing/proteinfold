@@ -73,10 +73,9 @@ nextflow_process {
         }
 
         then {
-            assertAll(
-                { assert process.success },
-                { assert snapshot(process.out.versions_boltz).match('versions') }
-            )
+            assert process.success
+            assert process.out.versions_boltz.size() == 1
+            assert snapshot(process.out.versions_boltz).match('versions')
         }
     }
 

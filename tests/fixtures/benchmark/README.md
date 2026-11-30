@@ -16,6 +16,17 @@ container:
 python3 -m unittest discover -s tests -p test_benchmark_structure.py
 ```
 
+To run real scoring through the Nextflow subworkflow, including score and CSV
+assertions and a snapshot of stable evaluation fields, run:
+
+```console
+nf-test test subworkflows/local/benchmark/tests/comparison.nf.test --profile +docker
+```
+
+Use `--profile +singularity` on systems with Singularity. The test selects
+`test_nostub` itself and is included in regular CPU CI under
+`ci_img_openstructure`; it needs no GPU, model weights, or external datasets.
+
 To check configuration identities, missing-output rows, and CSV publishing
 through the Nextflow benchmark subworkflow (stub scoring), run:
 

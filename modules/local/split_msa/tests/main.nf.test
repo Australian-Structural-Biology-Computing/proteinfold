@@ -25,8 +25,9 @@ nextflow_process {
         }
 
         then {
+            assert process.success
+            assert process.out.boltz_data.size() == 1
             assertAll(
-                { assert process.success },
                 { assert snapshot(process.out.boltz_data).match() },
                 { assert process.out.versions_python.size() == 1 },
                 { assert process.out.versions_python[0][0..1] == ['SPLIT_MSA', 'python'] },
@@ -50,8 +51,9 @@ nextflow_process {
         }
 
         then {
+            assert process.success
+            assert process.out.boltz_data.size() == 1
             assertAll(
-                { assert process.success },
                 { assert snapshot(process.out.boltz_data).match() },
                 { assert process.out.versions_python.size() == 1 },
                 { assert process.out.versions_python[0][0..1] == ['SPLIT_MSA', 'python'] },

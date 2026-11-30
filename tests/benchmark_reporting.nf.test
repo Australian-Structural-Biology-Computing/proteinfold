@@ -30,6 +30,18 @@ nextflow_workflow {
             def paired = lines.findAll { it.startsWith('paired,esmfold,') }
             assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1']
             assert paired.every { it.split(',')[columns.indexOf('evaluation_status')] == 'scored' }
+            // Snapshot the public CSV schema and stable values, not session UUIDs or
+            // configuration hashes that can contain installation-specific parameter paths.
+            def snapshot_columns = ['sample', 'mode', 'weights_id', 'msa_type', 'seed',
+                'selection_rule', 'execution_status', 'evaluation_status', 'failure_reason',
+                'scoring_scope', 'reference_coverage', 'model_coverage', 'lddt', 'tm_score']
+            def snapshot_rows = lines.tail().collect { line ->
+                // settings_json is the last column and may contain quoted commas.
+                // The fixture's preceding fields contain no commas or embedded newlines.
+                def cells = line.split(',', columns.size())
+                snapshot_columns.collectEntries { column -> [(column): cells[columns.indexOf(column)]] }
+            }.sort { a, b -> (a.sample <=> b.sample) ?: (a.seed <=> b.seed) }
+            assert snapshot(columns, snapshot_rows).match()
             metadata.each { meta ->
                 assert new File("$outputDir/out/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
