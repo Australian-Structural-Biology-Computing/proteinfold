@@ -26,13 +26,17 @@ nextflow_workflow {
             }
 
             assertAll(
-                { assert scores.keySet() == ['identical', 'deformed'] as Set },
-                { assert scores.values().every { it.execution_status == 'success' && it.evaluation_status == 'scored' } },
+                { assert scores.keySet() == ['identical', 'deformed', 'malformed'] as Set },
+                { assert scores.values().every { it.execution_status == 'success' } },
+                { assert [scores.identical, scores.deformed].every { it.evaluation_status == 'scored' } },
+                { assert scores.malformed.evaluation_status == 'unreliable_prediction' },
+                { assert scores.malformed.failure_reason.contains('Could not parse structure') },
+                { assert scores.malformed.lddt == null && scores.malformed.tm_score == null },
                 { assert scores.identical.lddt == 1.0 },
                 { assert scores.identical.tm_score == 1.0 },
                 { assert Math.abs(scores.deformed.lddt - 0.645) < 0.0005 },
                 { assert Math.abs(scores.deformed.tm_score - 0.505) < 0.0005 },
-                { assert scores.values().every { it.scored_residues == 20 && it.reference_coverage == 1.0 && it.model_coverage == 1.0 } },
+                { assert [scores.identical, scores.deformed].every { it.scored_residues == 20 && it.reference_coverage == 1.0 && it.model_coverage == 1.0 } },
                 { assert workflow.out.missing_report.size() == 0 }
             )
 
@@ -40,19 +44,25 @@ nextflow_workflow {
             def columns = ['schema_version', 'execution_status', 'evaluation_status',
                 'failure_reason', 'scoring_scope', 'scored_residues', 'reference_coverage',
                 'model_coverage', 'lddt', 'tm_score', 'mask_policy', 'ost_version']
-            def results = scores.sort().collectEntries { id, result ->
+            // Parser diagnostics can include staged paths; check malformed input above.
+            def results = scores.findAll { id, result -> id != 'malformed' }.sort().collectEntries { id, result ->
                 [(id): columns.collectEntries { column -> [(column): result[column]] }]
             }
             assert snapshot(results).match()
 
             def summary = new File(workflow.out.summary[0].toString()).readLines()
             def header = summary[0].split(',') as List
-            assert summary.size() == 3
+            assert summary.size() == 4
             scores.each { id, result ->
                 def row = summary.find { it.startsWith("${id},fixture,") }.split(',')
-                assert row[header.indexOf('evaluation_status')] == 'scored'
-                assert row[header.indexOf('lddt')].toBigDecimal() == result.lddt
-                assert row[header.indexOf('tm_score')].toBigDecimal() == result.tm_score
+                assert row[header.indexOf('evaluation_status')] == result.evaluation_status
+                if (result.evaluation_status == 'scored') {
+                    assert row[header.indexOf('lddt')].toBigDecimal() == result.lddt
+                    assert row[header.indexOf('tm_score')].toBigDecimal() == result.tm_score
+                } else {
+                    assert row[header.indexOf('lddt')] == ''
+                    assert row[header.indexOf('tm_score')] == ''
+                }
             }
         }
     }

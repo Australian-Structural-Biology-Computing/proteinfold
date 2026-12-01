@@ -9,6 +9,10 @@ With the OpenStructure 2.12.0 image pinned by `BENCHMARK_STRUCTURE`, comparing
 the reference with itself gives lDDT/TM-score 1.0/1.0. Comparing the deformed
 model gives 0.645/0.505.
 
+`malformed.cif` deliberately lacks a mmCIF data block. The workflow must retain
+it in JSON and CSV as `unreliable_prediction` with blank scores and continue
+scoring the valid models.
+
 Run the automated comparisons from the repository root inside the pinned
 container:
 

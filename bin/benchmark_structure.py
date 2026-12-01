@@ -14,7 +14,13 @@ from ost import io
 
 
 def load_protein(path):
-    structure = io.LoadPDB(str(path)) if path.suffix.lower() == ".pdb" else io.LoadMMCIF(str(path))
+    try:
+        structure = io.LoadPDB(str(path)) if path.suffix.lower() == ".pdb" else io.LoadMMCIF(str(path))
+    except Exception as error:
+        # OST's C++ parsers also raise plain Exception for malformed mmCIF.
+        # Normalize parser errors here so evaluation can retain the prediction
+        # and report an invalid input without masking errors elsewhere.
+        raise ValueError(f"Could not parse structure '{path.name}': {error}") from error
     return structure, structure.Select('peptide=true'), structure.Select('nucleotide=true')
 
 

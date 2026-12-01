@@ -146,6 +146,31 @@ class BenchmarkStructureTest(unittest.TestCase):
             self.assertIsNone(result['lddt'])
             self.assertIsNone(result['tm_score'])
 
+    def test_malformed_mmcif_reports_unreliable_prediction_without_scores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            malformed = root / 'malformed.cif'
+            for contents in ('invalid structure', 'data_test\nloop_\n_atom_site.group_PDB\nATOM\n'):
+                malformed.write_text(contents)
+                for side in ('model', 'reference'):
+                    with self.subTest(contents=contents, side=side):
+                        inputs = dict.fromkeys(('model', 'reference'), FIXTURES / 'reference.pdb')
+                        inputs[side] = malformed
+                        output = root / 'scores.json'
+                        output.unlink(missing_ok=True)
+                        process = subprocess.run(
+                            [sys.executable, str(SCRIPT), '--model', str(inputs['model']),
+                             '--reference', str(inputs['reference']), '--output', str(output)],
+                            capture_output=True, text=True,
+                        )
+                        self.assertEqual(process.returncode, 0, process.stderr)
+                        result = json.loads(output.read_text())
+                        self.assertEqual(result['execution_status'], 'success')
+                        self.assertEqual(result['evaluation_status'], 'unreliable_prediction')
+                        self.assertIn('Could not parse structure', result['failure_reason'])
+                        self.assertIsNone(result['lddt'])
+                        self.assertIsNone(result['tm_score'])
+
     def test_missing_residues_are_masked_in_either_direction(self):
         with tempfile.TemporaryDirectory() as tmp:
             truncated = Path(tmp) / 'truncated.pdb'

@@ -90,7 +90,7 @@ Shared MSA settings apply only to ColabFold, Boltz and ColabFold2 backends. Serv
 
 Settings for unrelated modes, reporting options, and the output directory are excluded. The mode-specific database roots already incorporate the global `--db` fallback; AlphaFold2's database preset already incorporates `--full_dbs`. Map key order does not affect the hash; false and zero values are preserved. Internal per-prediction `benchmark_settings` overrides remain part of the identity.
 
-These settings describe the declared configuration, not a complete record of executed commands. Resource paths and download URLs are retained together, even when only one source is used, and sample-specific inputs can bypass configured MSA generation. File contents, environment-derived cache locations, backend defaults, container overrides and arbitrary process arguments are not fingerprinted. Use explicit provenance labels and retain the run configuration for these differences.
+These settings describe the declared configuration, not a complete record of executed commands. Resource paths and download URLs are retained together, even when only one source is used, and sample-specific inputs can bypass configured MSA generation. File contents, backend defaults, container overrides and arbitrary process arguments are not fingerprinted. Use explicit provenance labels and retain the run configuration for these differences.
 
 The explicit dependency mapping replaces the earlier parameter-prefix filter. Configuration IDs can therefore change for the same command across this update; method IDs retain their existing definition. Compare `settings_json` when combining reports from different pipeline revisions.
 

@@ -7,14 +7,17 @@ workflow BENCHMARK_COMPARISON_PROBE {
     reference = file("${projectDir}/tests/fixtures/benchmark/reference.pdb", checkIfExists: true)
     identical = file("${projectDir}/tests/fixtures/benchmark/reference.pdb", checkIfExists: true)
     deformed = file("${projectDir}/tests/fixtures/benchmark/model_deformed.pdb", checkIfExists: true)
+    malformed = file("${projectDir}/tests/fixtures/benchmark/malformed.cif", checkIfExists: true)
 
     predictions = channel.of(
         tuple([id: 'identical', model: 'fixture'], identical),
-        tuple([id: 'deformed', model: 'fixture'], deformed)
+        tuple([id: 'deformed', model: 'fixture'], deformed),
+        tuple([id: 'malformed', model: 'fixture'], malformed)
     )
     references = channel.of(
         tuple('identical', reference),
-        tuple('deformed', reference)
+        tuple('deformed', reference),
+        tuple('malformed', reference)
     )
 
     BENCHMARK(predictions, references, null, ['fixture'], false)
