@@ -20,6 +20,7 @@ from urllib.request import urlopen
 
 FOLDBENCH_REVISION = '4273f6877d82bd0b2fa476d1b2f34d121cbccc70'
 OST_VERSION = '2.11.1'
+MIN_PYTHON = (3, 10)
 BOARD_URL = 'https://app.tamarind.bio/benchmarks?b=tb1'
 DATA_URL = 'https://app.tamarind.bio/api/benchmarks/data?benchmark=tb1&file='
 TASKS = {
@@ -88,6 +89,7 @@ def match_targets(targets_dir, reference_dir):
             key = interface_key(row)
             lookup[(key[0].split('-assembly')[0].upper(), *key[1:])].append(row)
         matched = []
+        matched_interfaces = set()
         for entry in board:
             if entry['task'] != task:
                 continue
@@ -95,6 +97,11 @@ def match_targets(targets_dir, reference_dir):
             if len(candidates) != 1:
                 raise ValueError('Board interface {} has {} FoldBench matches; provide unambiguous manifests'.format(
                     entry['iid'], len(candidates)))
+            official_identity = interface_key(candidates[0])
+            if official_identity in matched_interfaces:
+                raise ValueError('Multiple board interfaces map to FoldBench interface {}'.format(
+                    official_identity))
+            matched_interfaces.add(official_identity)
             matched.append(dict(candidates[0], iid=entry['iid']))
         if len({row['iid'] for row in matched}) != len(matched):
             raise ValueError('Duplicate board interfaces for ' + task)
@@ -151,15 +158,25 @@ def evaluate_official(args):
     import pandas as pd
     sys.path.insert(0, str(args.foldbench_dir))
     from evaluation import eval_by_ost
+    from evaluation.eval_by_ost import ost_get_result
 
-    predictions = pd.read_csv(args.predictions)
+    predictions = pd.read_csv(args.predictions, dtype=str, keep_default_na=False)
     for stem in TASKS.values():
-        targets = pd.read_csv(args.targets_dir / (stem + '.csv'))
+        targets = pd.read_csv(args.targets_dir / (stem + '.csv'), dtype=str, keep_default_na=False)
         # Missing predictions remain in our manifest/report, rather than becoming NaN paths upstream.
         targets = targets.merge(predictions, on='pdb_id', how='inner')
         if targets.empty:
             continue
-        eval_by_ost(targets, stem, str(args.output_dir), str(args.ground_truth_dir), max_workers=args.workers)
+        # The official evaluator names detail files by prediction, not interface.
+        # Multiple interfaces of one prediction must not write that JSON concurrently.
+        unique_predictions = targets.drop_duplicates(['pdb_id', 'seed', 'sample'])
+        eval_by_ost(unique_predictions, stem, str(args.output_dir), str(args.ground_truth_dir), max_workers=args.workers)
+        mode = 'ligand' if stem == TASKS['PL'] else 'structure'
+        results = [ost_get_result((row, str(args.ground_truth_dir),
+                                  str(args.output_dir / 'detail'), mode))
+                   for _, row in targets.iterrows()]
+        pd.DataFrame([row for row in results if isinstance(row, dict)]).to_csv(
+            args.output_dir / 'raw' / (stem + '_ost.csv'), index=False)
 
 
 def score(args):
@@ -182,11 +199,14 @@ def score(args):
     target_ids = {row['pdb_id'] for rows in targets.values() for row in rows}
     predictions = load_predictions(args.predictions, target_ids)
     args.output_dir.mkdir(parents=True, exist_ok=False)
+    if not predictions:
+        raise ValueError('Prediction manifest contains no prediction rows')
     write_csv(args.output_dir / 'predictions.csv', predictions, list(predictions[0]))
     target_dir = args.output_dir / 'targets'
     target_dir.mkdir()
     for task, rows in targets.items():
-        write_csv(target_dir / (TASKS[task] + '.csv'), rows, list(rows[0]))
+        columns = list(rows[0]) if rows else ['pdb_id', 'interface_chain_id_1', 'interface_chain_id_2', 'iid']
+        write_csv(target_dir / (TASKS[task] + '.csv'), rows, columns)
     provenance = {'foldbench_revision': revision, 'ost_version': version,
                   'tamarind_ost_version_matches': version == OST_VERSION,
                   'prediction_manifest_sha256': sha256(args.predictions),
@@ -250,7 +270,12 @@ def scored_value(task, row):
 
 def select_predictions(task, targets, raw):
     grouped = defaultdict(list)
+    seen = set()
     for row in raw:
+        identity = (interface_key(row), row.get('model'), row.get('seed'), row.get('sample'))
+        if identity in seen:
+            raise ValueError('Duplicate raw evaluation row: {}'.format(identity))
+        seen.add(identity)
         grouped[interface_key(row)].append(row)
     result = []
     for target in targets:
@@ -334,10 +359,16 @@ def report(args):
     write_csv(args.output_dir / 'paired.csv', paired,
               ['model', 'reference_model', 'task', 'paired_n', 'local_successes',
                'reference_successes', 'delta_percentage_points'])
+    scorer_path = getattr(args, 'provenance', None)
+    if scorer_path is None:
+        candidate = args.evaluation_dir.parent / 'provenance.json'
+        scorer_path = candidate if candidate.exists() else args.evaluation_dir / 'provenance.json'
+    scorer = read_json(scorer_path) if scorer_path.exists() else None
     write_json(args.output_dir / 'report_source.json', {
         'reference': read_json(args.reference_dir / 'source.json'),
         'protocol': metadata['metrics'], 'target_counts': {task: len(rows) for task, rows in targets.items()},
         'selection': 'filter unscorable samples, then highest ranking_score per interface',
+        'scorer': scorer,
     })
     render_grid(args.output_dir, grid, metadata)
 
@@ -364,11 +395,15 @@ def render_grid(output_dir, grid, metadata):
                       '<tbody>{}</tbody></table></section>'.format(
                           metric, 'hidden' if metric == 'rank_all' else '', title,
                           ''.join('<th>{}</th>'.format(task) for task in TASKS), ''.join(rows)))
-    provenance_path = output_dir / 'provenance.json'
-    scorer = read_json(provenance_path) if provenance_path.exists() else {}
+    # Use provenance selected for these inputs, never stale output from an older report.
+    source_path = output_dir / 'report_source.json'
+    source = read_json(source_path) if source_path.exists() else {}
+    scorer = source.get('scorer')
     version_note = ('OpenStructure: {}. '.format(scorer['ost_version']) if scorer else
                     'Imported scores: evaluator version not verified. ')
-    if scorer and not scorer['tamarind_ost_version_matches']:
+    if scorer and scorer.get('tamarind_ost_version_matches'):
+        version_note += 'Scorer version matches Tamarind tb1. '
+    if scorer and not scorer.get('tamarind_ost_version_matches', True):
         version_note += 'SMOKE TEST: scorer version differs from Tamarind; scores are not protocol-matched. '
     document = '''<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width"><title>FoldBench comparison</title>
@@ -417,8 +452,12 @@ def main(argv=None):
             command.add_argument('--allow-version-mismatch', action='store_true')
         if name == 'report':
             command.add_argument('--evaluation-dir', required=True, type=Path)
+            command.add_argument('--provenance', type=Path,
+                                 help='Scoring provenance.json when regenerating reports')
             command.add_argument('--models', nargs='+')
     args = parser.parse_args(argv)
+    if sys.version_info < MIN_PYTHON:
+        parser.error('Python 3.10 or newer is required')
     for key, value in vars(args).items():
         if isinstance(value, Path):
             setattr(args, key, value.resolve())

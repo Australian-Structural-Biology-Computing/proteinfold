@@ -1,10 +1,10 @@
-# FoldBench comparison (work in progress)
+# FoldBench comparison
 
 This feature branch adds `bin/foldbench_compare.py` to score existing predictions
 and generate an HTML comparison grid against
 [Tamarind's FoldBench board](https://app.tamarind.bio/benchmarks?b=tb1).
-It does not launch inference. The adapter has passed Python syntax compilation;
-unit tests and an end-to-end scoring run are still required before use.
+It does not launch inference. Python 3.10 or newer is required. Report regression
+tests run in CI; an end-to-end FoldBench scoring validation remains outstanding.
 
 The current public board covers protein–protein, antibody–antigen, and
 protein–ligand interfaces. Its downloaded manifests contained 277, 171, and 558
@@ -61,12 +61,13 @@ retains that comparability note from the downloaded metadata.
 `report` can regenerate the grid from existing FoldBench raw result CSVs, with
 `--evaluation-dir`, `--targets-dir`, `--reference-dir`, and `--output-dir`.
 `--allow-version-mismatch` is available for smoke tests; their HTML reports are
-explicitly labelled as not matching Tamarind's scorer version.
+explicitly labelled as not matching Tamarind's scorer version. Regenerated reports
+read scorer provenance beside the evaluation directory; use `--provenance` to
+specify it when importing a different directory layout.
 
 ## Remaining validation
 
-- Add regression tests for filter-before-rank selection, threshold boundaries,
-  missing outputs, duplicate predictions, assembly matching, and paired denominators.
+- Extend fixture coverage to real protein and ligand scoring and paired reference exports.
 - Run official scoring on small real protein and ligand fixtures under 2.11.1.
 - Verify per-target reference evaluability against the current public export.
-- Check HTML rendering and add automated CI coverage.
+- Check HTML rendering in a browser. Adapter regression tests run in GitHub Actions.
