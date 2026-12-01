@@ -93,7 +93,12 @@ def read_token_chains_from_store(scalar_records, sample_id, model_count):
     if not per_rank:
         return [None] * model_count
     rank_offset = 1 if 0 not in per_rank and 1 in per_rank else 0
-    return [per_rank.get(rank - rank_offset) for rank in range(model_count)]
+    runs_by_position = [None] * model_count
+    for rank, runs in per_rank.items():
+        index = rank - rank_offset
+        if 0 <= index < model_count:
+            runs_by_position[index] = runs
+    return runs_by_position
 
 
 def read_entity_map_from_store(scalar_records, sample_id):
@@ -648,7 +653,10 @@ def render_sample_report(name, in_type, struct_files, msa_path, scalar_records, 
     # The PAE matrix comes from the packed array store; the token-space
     # chain segments (recorded when the prediction output carries per-token
     # chain ids) power the ligand lanes and the token-to-residue mapping.
-    pae_matrix = array_store.get(name, 1, "pae")
+    # The top-ranked model is the store's lowest rank, whatever convention
+    # the backend's ranking starts at (0- or 1-based).
+    pae_ranks = array_store.ranks(name, "pae")
+    pae_matrix = array_store.get(name, pae_ranks[0], "pae") if pae_ranks else None
     token_runs = read_token_chains_from_store(scalar_records, name, 1)[0]
     pae_payload = encode_pae_payload(pae_matrix, token_runs, top_structure, residue_list)
     msa_payload = build_msa_payload(msa_path, struct_file=top_structure)
