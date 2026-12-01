@@ -1624,9 +1624,9 @@
           },
 
           singleCellIndices(cell) {
-            // A PAE cell couples the aligned and the scored residue (hub indices
-            // are residue indices; the matrix works in token space)
-            return [PAE_TOKEN_TO_RESIDUE(cell.row), PAE_TOKEN_TO_RESIDUE(cell.col)];
+            // A PAE cell couples the aligned and the scored token; conversion
+            // to the hub's residue indices happens in toggleSelection.
+            return [cell.row, cell.col];
           },
 
           // Score modes colour whole chain-pair blocks, so a click targets
@@ -1732,7 +1732,7 @@
               hub.clear(this.id);
             } else {
               this.pendingSplit = split;
-              hub.set(indices, this.id);
+              hub.set(sorted, this.id);
             }
           },
 
@@ -2655,6 +2655,11 @@
             const hidden = sequenceCard.classList.toggle("hidden");
             sequenceToggle.textContent = hidden ? "Show" : "Hide";
             sequenceToggle.setAttribute("aria-expanded", String(!hidden));
+            if (!hidden) {
+              requestAnimationFrame(() => {
+                widgets.find((widget) => widget.id === "seq")?.setHighlight(hub.selection);
+              });
+            }
           });
         }
 
