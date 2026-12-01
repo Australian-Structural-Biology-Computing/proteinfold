@@ -4,6 +4,12 @@ def shell_quote(name) {
     "'" + name.replace("'", "'\\''") + "'"
 }
 
+// Mirrors colabfold's safe_filename: colabfold_batch sanitises query/job
+// names to [A-Za-z0-9_.-] and names every output after the sanitised id.
+def sanitise(name) {
+    (name as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
+}
+
 
 process COLABFOLD2_INFERENCE_BATCH {
     tag "${batchTag(batch_meta)} ($model_type)"
@@ -84,7 +90,7 @@ process COLABFOLD2_INFERENCE_BATCH {
     }
     // colabfold_batch sanitises job names to [A-Za-z0-9_.-]; stage every
     // query under the sanitised sample id so outputs stay addressable.
-    def sample_ids = metas.collect { (it.id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_') }
+    def sample_ids = metas.collect { sanitise(it.id) }
     if (sample_ids.toSet().size() != sample_ids.size()) {
         error("COLABFOLD2_INFERENCE_BATCH received sample IDs that collide after colabfold job-name sanitisation: ${sample_ids}")
     }
@@ -97,7 +103,7 @@ process COLABFOLD2_INFERENCE_BATCH {
         def name = file.name
         def dot = name.lastIndexOf('.')
         def ext = dot >= 0 ? name.substring(dot) : ''
-        "cp -- ${shell_quote(name)} ${shell_quote("msa_in/${(meta.id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')}${ext}")}"
+        "cp -- ${shell_quote(name)} ${shell_quote("msa_in/${sanitise(meta.id)}${ext}")}"
     }
     // Quote once for the printf below; a heredoc here breaks under the
     // template's uneven indentation (the indented terminator never closes).
@@ -220,19 +226,19 @@ END_VERSIONS
     stub:
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
     def stub_metas = batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta]
-    def stub_commands = stub_metas.collect { meta -> """
-    touch "${meta.id}_colabfold2.${structure_ext}"
-    touch "raw/${meta.id}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
-    touch "raw/${meta.id}_scores_rank_001_${model_type}_seed_000_sample_0.json"
-    touch "${meta.id}_colabfold2_msa.tsv"
-    touch "${meta.id}_1_pae.tsv"
-    touch "${meta.id}_ptm.tsv"
-    touch "${meta.id}_iptm.tsv"
-    touch "${meta.id}_ipsae.tsv"
-    touch "${meta.id}_chainwise.tsv"
-    touch "${meta.id}_chainwise_ipsae.tsv"
-    touch "${meta.id}_plddt.tsv"
-    touch "${meta.id}_confidence.tsv"
+    def stub_commands = stub_metas.collect { meta -> def sid = sanitise(meta.id); """
+    touch "${sid}_colabfold2.${structure_ext}"
+    touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
+    touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
+    touch "${sid}_colabfold2_msa.tsv"
+    touch "${sid}_1_pae.tsv"
+    touch "${sid}_ptm.tsv"
+    touch "${sid}_iptm.tsv"
+    touch "${sid}_ipsae.tsv"
+    touch "${sid}_chainwise.tsv"
+    touch "${sid}_chainwise_ipsae.tsv"
+    touch "${sid}_plddt.tsv"
+    touch "${sid}_confidence.tsv"
     """ }.join('\n')
     """
     mkdir raw
@@ -240,10 +246,10 @@ ${stub_commands}
 
     cat <<-END_VERSIONS > versions.yml
     "${task.process}":
-        colabfold: 1.6.3
+        colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
         colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
-        alphafold3_colabfold: 3.1.18
-        jax: unknown
+        alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
+        jax: \$(python3 -c 'import jax; print(jax.__version__)' 2>/dev/null || echo unknown)
     END_VERSIONS
     """
 }

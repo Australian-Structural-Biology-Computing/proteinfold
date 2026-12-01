@@ -268,7 +268,7 @@ def batchMergeInputs(ch_merge_input, analysis_batch) {
             sorted.collate(effective).collect { batch ->
                 def originals = batch.collect { it[2] }.unique { it.toString() }
                 if (originals.collect { it.name }.toSet().size() != originals.size()) {
-                    error("Samples in one merge batch share input file names; rename them or run with --analysis_batch_size 1")
+                    error("Samples in one merge batch share input file names; rename them or run with --msa_batch_size 1")
                 }
                 def manifest = batch.collect { meta, msa_json, original_json ->
                     "${sanitise(meta.id)}\t${msa_json.name}\t${original_json.name}"

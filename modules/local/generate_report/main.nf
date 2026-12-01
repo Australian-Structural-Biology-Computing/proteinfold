@@ -29,6 +29,12 @@ process GENERATE_REPORT_BATCH {
     // outputs; the report name keeps the raw sample id.
     def raw_ids = (batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta])
         .collect { meta -> safe(meta.id) }.join(' ')
+    // A batch can mix MSA sources (BYO-MSA and searched samples share one
+    // inference batch when model type, ESM flag and weights directory match),
+    // so the file-name tag is resolved per sample rather than from the batch
+    // head.
+    def msa_shorts = (batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta])
+        .collect { meta -> safe(meta.msa_short ?: 'msa') }.join(' ')
     def sample_ids = (batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta])
         .collect { meta -> (meta.id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_') }
     if (sample_ids.toSet().size() != sample_ids.size()) {
@@ -40,13 +46,14 @@ process GENERATE_REPORT_BATCH {
     """
 printf '%s\\n' ${ids_content} > sample_ids.txt
 printf '%s\\n' ${raw_ids} > raw_ids.txt
+printf '%s\\n' ${msa_shorts} > msa_shorts.txt
 
 export PYTHONDONTWRITEBYTECODE=1
 
-while IFS= read -r id && IFS= read -r raw_id <&3; do
+while IFS= read -r id && IFS= read -r raw_id <&3 && IFS= read -r msa_short <&4; do
     generate_report.py \\
         --type ${model} \\
-        --tag ${model}_${head.msa_short ?: 'msa'} \\
+        --tag ${model}_"\${msa_short}" \\
         --msa "\${id}_colabfold2_msa.tsv" \\
         --pae "\${id}_1_pae.tsv" \\
         --iptm "\${id}_iptm.tsv" \\
@@ -58,14 +65,14 @@ while IFS= read -r id && IFS= read -r raw_id <&3; do
         --output_dir ./ \\
         --name "\${raw_id}" \\
         $args || exit 1
-done < sample_ids.txt 3< raw_ids.txt
+done < sample_ids.txt 3< raw_ids.txt 4< msa_shorts.txt
 """
 
     stub:
     def head = batch_meta instanceof Collection ? batch_meta[0] : batch_meta
     def stub_files = (batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta]).collect { meta ->
         def tag = "${meta.mode_short ?: meta.model}_${meta.msa_short ?: 'msa'}"
-"    touch ${meta.id}_${tag}_report.html\n"
+"    touch ${safe(meta.id)}_${tag}_report.html\n"
     }.join()
     """
 ${stub_files}

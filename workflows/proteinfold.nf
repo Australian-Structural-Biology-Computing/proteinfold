@@ -89,13 +89,17 @@ def splitBatchOutputs(out) {
         ptms                : splitBatchSingleFiles(out.ptms),
         iptms               : splitBatchSingleFiles(out.iptms),
         // The *_ipsae.tsv glob also sweeps the chainwise ipSAE store
-        // (T1024_chainwise_ipsae.tsv ends in _ipsae.tsv); keep it out of the
-        // per-sample ipSAE stream, where a duplicate tuple would double every
-        // downstream join on the sample meta.
+        // (T1024_chainwise_ipsae.tsv ends in _ipsae.tsv); keep it out of
+        // the per-sample ipSAE stream, where a duplicate tuple would double
+        // every downstream join on the sample meta. Match against the
+        // sample's own chainwise store name rather than a filename suffix:
+        // a suffix test would also drop the per-sample ipSAE of a sample
+        // whose id itself ends in '_chainwise'.
         ipsaes              : splitBatchSingleFiles(out.ipsaes)
-            .filter { meta, file -> !file.name.endsWith('_chainwise_ipsae.tsv') },
+            .filter { meta, file -> file.name != "${safeColabfoldName(meta.id)}_chainwise_ipsae.tsv" },
         chainwise           : splitBatchSingleFiles(out.chainwise),
-        chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes),
+        chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes)
+            .filter { meta, file -> file.name == "${safeColabfoldName(meta.id)}_chainwise_ipsae.tsv" },
         confidence          : splitBatchSingleFiles(out.confidence),
         plddt               : splitBatchSingleFiles(out.plddt),
         scores              : splitBatchGroupedFiles(out.scores),
