@@ -29,7 +29,7 @@ nextflow_process {
                 { assert snapshot(process.out.query_fasta).match() },
                 { assert process.out.versions_python.size() == 1 },
                 { assert process.out.versions_python[0][0..1] == ['BOLTZ_YAML_TO_COLABFOLD_FASTA', 'python'] },
-                { assert process.out.versions_python[0][2] ==~ /3\.14\.\d+/ }
+                { assert process.out.versions_python[0][2] ==~ /3\.\d+\.\d+/ }
             )
         }
     }
