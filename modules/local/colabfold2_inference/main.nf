@@ -10,6 +10,13 @@ def sanitise(name) {
     (name as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
 }
 
+// Normalise the batch metadata input to a list of sample maps. A bare map is
+// a valid single-sample batch, and since a Groovy Map is a Collection, it
+// must be wrapped before any collect() iterates its entries.
+def batchMetaList(batch_meta) {
+    batch_meta instanceof Map ? [batch_meta] : (batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta])
+}
+
 
 process COLABFOLD2_INFERENCE_BATCH {
     tag "${batchTag(batch_meta)} ($model_type)"
@@ -30,10 +37,16 @@ process COLABFOLD2_INFERENCE_BATCH {
             // makes apptainer abort the container with 'destination must be an
             // absolute path').
             def dir = file(params.colabfold2_compile_cache).toAbsolutePath().toString()
+            if (dir.contains(':') || dir.contains(',')) {
+                error("--colabfold2_compile_cache must not contain ':' or ',' (container bind delimiters)")
+            }
+            def quoted_dir = "'" + dir.replace("'", "'\\''") + "'"
             if (workflow.containerEngine in ['singularity', 'apptainer']) {
-                "--bind ${dir}"
-            } else if (workflow.containerEngine == 'docker') {
-                "-v ${dir}:${dir}"
+                "--bind ${quoted_dir}"
+            } else if (workflow.containerEngine in ['docker', 'podman']) {
+                "-v ${quoted_dir}:${quoted_dir}"
+            } else if (workflow.containerEngine) {
+                error("--colabfold2_compile_cache does not support container engine '${workflow.containerEngine}'")
             }
         }
     }
@@ -47,6 +60,7 @@ process COLABFOLD2_INFERENCE_BATCH {
     tuple val(batch_meta), path("raw/*_rank_*.cif")            , optional: true, emit: structures_cif
     tuple val(batch_meta), path("raw/*_rank_*.pdb")            , optional: true, emit: structures_pdb
     tuple val(batch_meta), path("*_colabfold2_msa.tsv")        , emit: msa
+    tuple val(batch_meta), path("*_entities.json")             , optional: true, emit: entities
     tuple val(batch_meta), path("*_1_pae.tsv")                 , optional: true, emit: pae
     tuple val(batch_meta), path("*_ptm.tsv")                   , optional: true, emit: ptms
     tuple val(batch_meta), path("*_iptm.tsv")                  , optional: true, emit: iptms
@@ -81,10 +95,14 @@ process COLABFOLD2_INFERENCE_BATCH {
     // Same canonicalisation as the containerOptions bind above: the script
     // text carries the absolute path so the mount and the flags always agree.
     def compile_cache = params.colabfold2_compile_cache ? file(params.colabfold2_compile_cache).toAbsolutePath().toString() : ''
+    // Same canonicalisation as the containerOptions bind above: the script
+    // text carries the absolute path so the mount and the flags always agree.
+    def quoted_compile_cache = shell_quote(compile_cache)
+    def compile_cache_arg = compile_cache ? "--compile-cache ${quoted_compile_cache}" : ''
     // The alphafold2 backends write PDB structures; the AF3-family writes mmCIF.
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
     def files = query_files instanceof Collection ? query_files.collect() : [query_files]
-    def metas = batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta]
+    def metas = batchMetaList(batch_meta)
     if (metas.size() != files.size()) {
         error("COLABFOLD2_INFERENCE_BATCH received ${metas.size()} sample metadata entries but ${files.size()} input files")
     }
@@ -164,9 +182,9 @@ def _register_missing_gpu_kinds():
 _register_missing_gpu_kinds()
 EOF
 export PYTHONPATH="\$PWD\${PYTHONPATH:+:\$PYTHONPATH}"
-if [ '${compile_cache}' != '' ]; then
-    mkdir -p '${compile_cache}'
-    export JAX_COMPILATION_CACHE_DIR='${compile_cache}'
+if [ ${quoted_compile_cache} != '' ]; then
+    mkdir -p ${quoted_compile_cache}
+    export JAX_COMPILATION_CACHE_DIR=${quoted_compile_cache}
 fi
 
 mkdir raw
@@ -178,6 +196,7 @@ colabfold_batch_af3_chainwise.py \\
     --weights-precision ${precision} \\
     --data "${params_path}" \\
     ${random_seed_arg} \\
+    ${compile_cache_arg} \\
     $args \\
     msa_in/ \\
     raw/
@@ -201,7 +220,23 @@ while IFS= read -r id; do
         --structs "\${ranked_structures[@]}"
 
     msa_file=\$(find raw -maxdepth 1 -type f -name "\${id}.a3m" -print -quit)
-    if [[ -n "\$msa_file" ]]; then
+    if [[ -f "msa_in/\${id}.json" ]]; then
+        # The AF3 MSA JSON is the merged MSA the model consumed and names every
+        # chain copy, so the coverage columns expand and order exactly; the a3m
+        # ColabFold writes back out collapses copies into a cardinality header.
+        # It also carries the entity map the report's colouring needs.
+        if extract_metrics.py --name "\$id" --af3_msa_json "msa_in/\${id}.json" --structure "\${ranked_structures[0]}"; then
+            mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
+        else
+            extraction_status=\$?
+            if [[ "\$extraction_status" -eq 2 || "\$extraction_status" -eq 3 ]]; then
+                touch "\${id}_colabfold2_msa.tsv"
+            else
+                echo "COLABFOLD2_INFERENCE_BATCH could not extract the MSA coverage" >&2
+                exit "\$extraction_status"
+            fi
+        fi
+    elif [[ -n "\$msa_file" ]]; then
         extract_metrics.py --name "\$id" --paired_a3m "\$msa_file"
         mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
     else
@@ -211,6 +246,12 @@ while IFS= read -r id; do
     for metric in 1_pae ptm iptm ipsae chainwise chainwise_ipsae plddt; do
         [ -f "\${id}_\${metric}.tsv" ] || touch "\${id}_\${metric}.tsv"
     done
+    # Entity colouring needs declared chain ids; FASTA and a3m inputs have
+    # none, and the prediction wrapper only writes the map for inputs that
+    # declare them.
+    if [[ ! -f "\${id}_entities.json" ]]; then
+        printf '{"entities": []}\\n' > "\${id}_entities.json"
+    fi
     cp "\${id}_plddt.tsv" "\${id}_confidence.tsv"
 done < sample_ids.txt
 
@@ -225,7 +266,7 @@ END_VERSIONS
 
     stub:
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
-    def stub_metas = batch_meta instanceof Collection ? batch_meta.collect() : [batch_meta]
+    def stub_metas = batchMetaList(batch_meta)
     def stub_commands = stub_metas.collect { meta -> def sid = sanitise(meta.id); """
     touch "${sid}_colabfold2.${structure_ext}"
     touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
@@ -239,6 +280,7 @@ END_VERSIONS
     touch "${sid}_chainwise_ipsae.tsv"
     touch "${sid}_plddt.tsv"
     touch "${sid}_confidence.tsv"
+    printf '{"entities": []}\\n' > "${sid}_entities.json"
     """ }.join('\n')
     """
     mkdir raw

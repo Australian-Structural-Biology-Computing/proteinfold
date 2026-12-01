@@ -63,12 +63,12 @@ workflow POST_PROCESSING {
         // the full mode name: distinct modes can share a mode_short token,
         // and their per-sample files would collide inside one task.
         def ch_report_batches = ch_report_input
-            .map { meta, structure, msa, pae, iptm, ipsae, chainwise, chainwise_ipsae ->
-                tuple(meta.model, meta, structure, msa, pae, iptm, ipsae, chainwise, chainwise_ipsae)
+            .map { meta, structure, msa, pae, iptm, ipsae, chainwise, chainwise_ipsae, entities ->
+                tuple(meta.model, meta, structure, msa, pae, iptm, ipsae, chainwise, chainwise_ipsae, entities)
             }
             .groupTuple()
-            .flatMap { mode, metas, structures, msas, paes, iptms, ipsaes, chainwises, chainwise_ipsaes ->
-                def rows = new ArrayList([metas, structures, msas, paes, iptms, ipsaes, chainwises, chainwise_ipsaes])
+            .flatMap { mode, metas, structures, msas, paes, iptms, ipsaes, chainwises, chainwise_ipsaes, entities_files ->
+                def rows = new ArrayList([metas, structures, msas, paes, iptms, ipsaes, chainwises, chainwise_ipsaes, entities_files])
                     .transpose()
                     .sort { a, b -> (a[0].id as String) <=> (b[0].id as String) }
                 def effective = analysis_batch_size == -1 ? Math.max(1, rows.size()) : analysis_batch_size
@@ -83,7 +83,8 @@ workflow POST_PROCESSING {
                         new ArrayList(batch*.getAt(4)),
                         new ArrayList(batch*.getAt(5)),
                         new ArrayList(batch*.getAt(6)),
-                        new ArrayList(batch*.getAt(7))
+                        new ArrayList(batch*.getAt(7)),
+                        new ArrayList(batch*.getAt(8))
                     )
                 }
             }
