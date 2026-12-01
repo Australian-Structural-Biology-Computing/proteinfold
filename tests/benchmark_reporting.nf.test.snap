@@ -78,9 +78,21 @@
                     "lddt": "1.0",
                     "tm_score": "1.0"
                 }
+            ],
+            [
+                {
+                    "seed": 0,
+                    "use_gpu": false,
+                    "esmfold_num_recycles": 8
+                },
+                {
+                    "seed": 1,
+                    "use_gpu": false,
+                    "esmfold_num_recycles": 8
+                }
             ]
         ],
-        "timestamp": "2026-11-30T14:28:37.533849082",
+        "timestamp": "2026-12-01T12:03:56.828700475",
         "meta": {
             "nf-test": "0.9.5",
             "nextflow": "25.10.4"

@@ -4,6 +4,14 @@ process BENCHMARK_STRUCTURE {
 
     container 'registry.scicore.unibas.ch/schwede/openstructure@sha256:9f2669ffde16c45939fc6e8e6dd4f907697301c081edf3d97d464c034a421d19'
 
+    // This image's uutils date ignores %3N precision, breaking Nextflow's task
+    // monitor. Select its bundled GNU date before the container's Bash wrapper
+    // starts (the task script itself starts too late to fix the initial timestamp).
+    containerOptions '--env BASH_ENV=.benchmark_bash_env'
+    beforeScript '''
+    printf '%s\\n' 'if [ -x /usr/bin/gnudate ]; then date() { /usr/bin/gnudate "$@"; }; export -f date; fi' > .benchmark_bash_env
+    '''
+
     input:
     tuple val(meta), path(model, stageAs: 'model/*'), path(reference, stageAs: 'reference/*')
 
@@ -24,7 +32,13 @@ process BENCHMARK_STRUCTURE {
     """
 
     stub:
+    def result = groovy.json.JsonOutput.toJson([
+        lddt: 1.0, tm_score: 1.0, execution_status: 'success',
+        evaluation_status: 'scored', scoring_scope: 'single_chain',
+        configuration: meta.benchmark ?: [:]
+    ])
+    def quoted_result = "'${result.replace("'", "'\\''")}'"
     """
-    echo '{"lddt": 1.0, "tm_score": 1.0, "execution_status": "success", "evaluation_status": "scored", "scoring_scope": "single_chain"}' > benchmark.json
+    printf '%s\\n' ${quoted_result} > benchmark.json
     """
 }
