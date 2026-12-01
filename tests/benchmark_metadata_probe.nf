@@ -39,6 +39,7 @@ def benchmarkIdentityContract() {
     assert BenchmarkMetadata.describe([model: 'esmfold'], [:]).msa_type == 'query_only'
     assert BenchmarkMetadata.describe([model: 'boltz'], [:]).msa_type == 'unspecified'
     assert BenchmarkMetadata.describe([model: 'esmfold'], [:]).seed == null
+    assert BenchmarkMetadata.describe([model: 'esmfold'], [benchmark_methods: null]) == BenchmarkMetadata.describe([model: 'esmfold'], [benchmark_methods: [:]])
     def server = BenchmarkMetadata.describe([model: 'boltz', benchmark_settings: [use_msa_server: true]],
         [use_msa_server: false, colabfold_envdb_path: '/unused', msa_server_url: 'https://example.org/msa'])
     assert server.settings.use_msa_server == true
