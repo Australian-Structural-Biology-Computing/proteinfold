@@ -85,6 +85,7 @@ def splitBatchOutputs(out) {
         structures          : splitBatchGroupedFiles(out.structures_cif),
         structures_pdb      : splitBatchGroupedFiles(out.structures_pdb),
         msa                 : splitBatchSingleFiles(out.msa),
+        entities            : splitBatchSingleFiles(out.entities),
         pae                 : splitBatchSingleFiles(out.pae),
         ptms                : splitBatchSingleFiles(out.ptms),
         iptms               : splitBatchSingleFiles(out.iptms),
