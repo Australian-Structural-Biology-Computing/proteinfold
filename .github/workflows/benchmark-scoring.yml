@@ -1,0 +1,26 @@
+name: Benchmark scoring regression tests
+
+on:
+  pull_request:
+    paths:
+      - "bin/benchmark_structure.py"
+      - "modules/local/benchmark_structure/**"
+      - "tests/test_benchmark_structure.py"
+      - "tests/fixtures/benchmark/**"
+      - ".github/workflows/benchmark-scoring.yml"
+  workflow_dispatch:
+
+jobs:
+  scoring:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Run regression tests with the pipeline's OpenStructure image
+        run: |
+          docker run --rm \
+            --volume "$PWD:/workspace:ro" \
+            --workdir /workspace \
+            --entrypoint python3 \
+            registry.scicore.unibas.ch/schwede/openstructure@sha256:9f2669ffde16c45939fc6e8e6dd4f907697301c081edf3d97d464c034a421d19 \
+            -m unittest discover -s tests -p test_benchmark_structure.py -v

@@ -9,6 +9,9 @@ nextflow_workflow {
             params {
                 outdir = "$outputDir/out"
                 benchmark_methods = [esmfold: [weights_id: 'fixture-v1', msa_type: 'query_only']]
+                use_gpu = false
+                esmfold_num_recycles = 8
+                msa_server_url = 'https://unused.example.org/msa'
             }
         }
         then {
@@ -18,6 +21,12 @@ nextflow_workflow {
             assert metadata.collect { it.method_id }.unique().size() == 1
             assert metadata.collect { it.configuration_id }.unique().size() == 2
             assert metadata.collect { it.seed }.sort() == [0, 1]
+            assert metadata.every { it.settings.use_gpu == false && it.settings.esmfold_num_recycles == 8 }
+            assert metadata.every { !it.settings.containsKey('msa_server_url') }
+            workflow.out.scores.each { meta, scoreFile ->
+                def result = new groovy.json.JsonSlurper().parse(new File(scoreFile.toString()))
+                assert result.configuration == meta.benchmark
+            }
             def lines = new File(workflow.out.summary[0].toString()).readLines()
             assert lines.size() == 4
             def columns = lines[0].split(',') as List
@@ -30,6 +39,15 @@ nextflow_workflow {
             def paired = lines.findAll { it.startsWith('paired,esmfold,') }
             assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1']
             assert paired.every { it.split(',')[columns.indexOf('evaluation_status')] == 'scored' }
+            // This fixture has no commas before settings_json, the final CSV field.
+            // Decode CSV quoting before parsing the embedded settings object.
+            lines.tail().each { line ->
+                def cell = line.split(',', columns.size()).last()
+                def settings = new groovy.json.JsonSlurper().parseText(cell[1..-2].replace('""', '"'))
+                assert settings.use_gpu == false
+                assert settings.esmfold_num_recycles == 8
+                assert !settings.containsKey('msa_server_url')
+            }
             // Snapshot the public CSV schema and stable values, not session UUIDs or
             // configuration hashes that can contain installation-specific parameter paths.
             def snapshot_columns = ['sample', 'mode', 'weights_id', 'msa_type', 'seed',
@@ -41,7 +59,11 @@ nextflow_workflow {
                 def cells = line.split(',', columns.size())
                 snapshot_columns.collectEntries { column -> [(column): cells[columns.indexOf(column)]] }
             }.sort { a, b -> (a.sample <=> b.sample) ?: (a.seed <=> b.seed) }
-            assert snapshot(columns, snapshot_rows).match()
+            def snapshot_settings = metadata.collect { meta ->
+                [seed: meta.seed, use_gpu: meta.settings.use_gpu,
+                 esmfold_num_recycles: meta.settings.esmfold_num_recycles]
+            }.sort { a, b -> a.seed <=> b.seed }
+            assert snapshot(columns, snapshot_rows, snapshot_settings).match()
             metadata.each { meta ->
                 assert new File("$outputDir/out/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }

@@ -115,12 +115,36 @@ class BenchmarkStructureTest(unittest.TestCase):
             return data if scores else original_compare(model, reference, output)
 
         with patch.object(benchmark, 'compare', side_effect=compare):
-            for invalid in (None, True, float('nan'), 1.1):
+            for invalid in (None, True, float('nan'), float('inf'), -0.1, 1.1):
                 data['tm_score'] = invalid
                 result = benchmark.evaluate(FIXTURES / 'reference.pdb', FIXTURES / 'reference.pdb')
                 self.assertEqual(result['evaluation_status'], 'unreliable_prediction')
                 self.assertIn('invalid tm_score', result['failure_reason'])
                 self.assertIsNone(result['lddt'])
+
+    def test_mmcif_input_preserves_scores_and_mask(self):
+        from ost import io
+
+        with tempfile.TemporaryDirectory() as tmp:
+            model = Path(tmp) / 'model.mmcif'
+            # PDB input lacks mmCIF entity/chain annotations; let the writer
+            # infer them rather than requiring an already conforming entity.
+            io.SaveMMCIF(io.LoadPDB(str(FIXTURES / 'reference.pdb')), str(model), mmcif_conform=False)
+            process, result = self.run_fixture_comparison(model)
+            self.assertEqual(process.returncode, 0, process.stderr)
+            self.assertEqual(result['evaluation_status'], 'scored', result.get('failure_reason'))
+            self.assertEqual(result['scored_residues'], 20)
+            self.assertEqual(result['lddt'], 1.0)
+            self.assertEqual(result['tm_score'], 1.0)
+
+    def test_missing_input_reports_evaluation_failure_without_scores(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            process, result = self.run_fixture_comparison(Path(tmp) / 'absent.pdb')
+            self.assertEqual(process.returncode, 0, process.stderr)
+            self.assertEqual(result['evaluation_status'], 'evaluation_failure')
+            self.assertTrue(result['failure_reason'])
+            self.assertIsNone(result['lddt'])
+            self.assertIsNone(result['tm_score'])
 
     def test_missing_residues_are_masked_in_either_direction(self):
         with tempfile.TemporaryDirectory() as tmp:

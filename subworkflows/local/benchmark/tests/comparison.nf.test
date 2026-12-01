@@ -21,6 +21,9 @@ nextflow_workflow {
             def scores = workflow.out.scores.collectEntries { meta, scoreFile ->
                 [meta.id, new groovy.json.JsonSlurper().parse(new File(scoreFile.toString()))]
             }
+            workflow.out.scores.each { meta, scoreFile ->
+                assert scores[meta.id].configuration == meta.benchmark
+            }
 
             assertAll(
                 { assert scores.keySet() == ['identical', 'deformed'] as Set },

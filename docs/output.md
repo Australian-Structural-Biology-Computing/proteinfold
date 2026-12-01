@@ -73,6 +73,27 @@ There is no per-prediction JSON for a missing prediction. The CSV is omitted whe
 
 Missing values are empty CSV cells; numeric zero and seed zero are preserved. JSON uses `null` for unavailable scores. The CSV contains raw observations for downstream paired analysis, without aggregate statistics, GPU-time measurements, or accuracy-per-cost calculations. See [benchmark input labels](usage.md#full-samplesheet) for configuring weights and MSA labels. Unspecified labels remain `unspecified`, except ESMFold's default MSA label of `query_only`; weights labels are not weight-file checksums.
 
+#### Configuration identity
+
+Configuration settings are selected from explicit dependencies for each public mode. They include the requested seed, `use_gpu`, `split_fasta`, and the following mode-specific settings:
+
+| Mode                    | Recorded dependencies                                                                                                                                                                                                                |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `alphafold2`            | Model and database presets, template cutoff, UniRef30 prefix, parameter prefix, database paths and download sources.                                                                                                                 |
+| `alphafold3`            | Weight path, database root, database paths and download sources.                                                                                                                                                                     |
+| `esmfold`               | Recycle count, weight paths and all three weight download sources, including the `esm2_*` companions.                                                                                                                                |
+| `boltz`                 | Model, potentials and kernel controls; Boltz and Boltz2 resource paths and download sources; shared ColabFold MSA settings.                                                                                                          |
+| `colabfold`             | Recycles, relaxation and template controls, AlphaFold2 weight resources, and shared MSA settings.                                                                                                                                    |
+| All ColabFold2 backends | Weight root and precision, kernel backend, ColabFold recycle count and shared MSA settings. This includes the bare public tokens such as `openfold3`, `chai1`, and `rosettafold3`. `esmfold2` additionally records `esmfold2_model`. |
+
+Shared MSA settings apply only to ColabFold, Boltz and ColabFold2 backends. Server mode records `msa_server_url`; local mode records ColabFold database sources, paths, indexing and load mode. Local ColabFold additionally records `msa_batch_size`. Local ColabFold and Boltz record cache enablement and, when enabled, explicit cache directories and IDs, including the legacy `boltz_msa_cache_*` aliases and the active `PROTEINFOLD_MSA_CACHE_DIR` environment fallback. ColabFold2 does not read cached MSAs, so cache settings do not enter its identity.
+
+Settings for unrelated modes, reporting options, and the output directory are excluded. The mode-specific database roots already incorporate the global `--db` fallback; AlphaFold2's database preset already incorporates `--full_dbs`. Map key order does not affect the hash; false and zero values are preserved. Internal per-prediction `benchmark_settings` overrides remain part of the identity.
+
+These settings describe the declared configuration, not a complete record of executed commands. Resource paths and download URLs are retained together, even when only one source is used, and sample-specific inputs can bypass configured MSA generation. File contents, environment-derived cache locations, backend defaults, container overrides and arbitrary process arguments are not fingerprinted. Use explicit provenance labels and retain the run configuration for these differences.
+
+The explicit dependency mapping replaces the earlier parameter-prefix filter. Configuration IDs can therefore change for the same command across this update; method IDs retain their existing definition. Compare `settings_json` when combining reports from different pipeline revisions.
+
 #### Statuses and missing predictions
 
 | `execution_status` | `evaluation_status`     | Meaning                                                                                                                                                |
