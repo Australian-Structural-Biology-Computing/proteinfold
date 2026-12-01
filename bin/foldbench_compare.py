@@ -434,6 +434,8 @@ document.getElementById('filter').oninput=e=>{for(const r of document.querySelec
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    if sys.version_info < MIN_PYTHON:
+        parser.error('Python 3.10 or newer is required')
     subparsers = parser.add_subparsers(dest='command', required=True)
     fetch = subparsers.add_parser('fetch-reference', help='Save the current public tb1 export and content hashes')
     fetch.add_argument('--output-dir', required=True, type=Path)
@@ -456,8 +458,6 @@ def main(argv=None):
                                  help='Scoring provenance.json when regenerating reports')
             command.add_argument('--models', nargs='+')
     args = parser.parse_args(argv)
-    if sys.version_info < MIN_PYTHON:
-        parser.error('Python 3.10 or newer is required')
     for key, value in vars(args).items():
         if isinstance(value, Path):
             setattr(args, key, value.resolve())
