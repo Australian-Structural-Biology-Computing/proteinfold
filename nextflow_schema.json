@@ -98,7 +98,6 @@
                 },
                 "benchmark_methods": {
                     "type": "object",
-                    "default": {},
                     "description": "Reporting labels keyed by public mode: weights_id and msa_type. Does not change inference.",
                     "additionalProperties": {
                         "type": "object",
