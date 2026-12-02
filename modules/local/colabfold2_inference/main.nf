@@ -86,8 +86,6 @@ process COLABFOLD2_INFERENCE_BATCH {
     // Same canonicalisation as the containerOptions bind above: the script
     // text carries the absolute path so the mount and the flags always agree.
     def compile_cache = params.colabfold2_compile_cache ? file(params.colabfold2_compile_cache).toAbsolutePath().toString() : ''
-    // Same canonicalisation as the containerOptions bind above: the script
-    // text carries the absolute path so the mount and the flags always agree.
     def quoted_compile_cache = shell_quote(compile_cache)
     def compile_cache_arg = compile_cache ? "--compile-cache ${quoted_compile_cache}" : ''
     // The alphafold2 backends write PDB structures; the AF3-family writes mmCIF.
