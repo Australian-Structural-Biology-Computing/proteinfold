@@ -250,24 +250,40 @@ END_VERSIONS
     stub:
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
     def stub_metas = batchMetaList(batch_meta)
-    def first_id = sanitise(stub_metas[0].id)
+    def stub_ids = stub_metas.collect { meta -> sanitise(meta.id) }
+    def stub_id_literals = stub_ids.collect { "'${it}'" }.join(', ')
     def stub_commands = stub_metas.collect { meta -> def sid = sanitise(meta.id); """
-    touch "${sid}_colabfold2.${structure_ext}"
-    touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
-    touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
-    touch "raw/${sid}.a3m"
-    """ }.join('\n')
+touch "${sid}_colabfold2.${structure_ext}"
+touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
+touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
+touch "raw/${sid}.a3m"
+""" }.join('\n')
     """
-    mkdir raw
+mkdir raw
 ${stub_commands}
-    touch "${first_id}_colabfold2_metrics.jsonl.gz" "${first_id}_colabfold2_metrics.npz"
+python3 - <<'PACK_STORES'
+import gzip
+import json
 
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
-        colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
-        alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
-        jax: \$(python3 -c 'import jax; print(jax.__version__)' 2>/dev/null || echo unknown)
-    END_VERSIONS
+sample_ids = [${stub_id_literals}]
+first = sample_ids[0]
+with open(first + "_colabfold2_metrics.jsonl.gz", "wb") as raw_out:
+    # mtime=0 keeps the store byte-identical across runs, so snapshot md5s stay stable
+    with gzip.GzipFile(fileobj=raw_out, mode="wb", mtime=0) as out:
+        for sample_id in sample_ids:
+            record = {"sample_id": sample_id, "rank": 1, "metric": "ptm", "chain_pair": None, "value": 1.0}
+            out.write((json.dumps(record) + "\\n").encode())
+with open(first + "_colabfold2_metrics.npz", "wb") as out:
+    # An empty-member array store: the zip of no .npy members.
+    out.write(b"PK\\x05\\x06" + b"\\x00" * 18)
+PACK_STORES
+cat <<-END_VERSIONS > versions.yml
+"${task.process}":
+    colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
+    colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
+    alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
+    jax: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("jax"))' 2>/dev/null || echo unknown)
+END_VERSIONS
     """
+
 }

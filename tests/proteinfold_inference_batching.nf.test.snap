@@ -3,6 +3,9 @@
         "content": [
             6,
             [
+                "metrics",
+                "metrics/T1024_af3_mmseqs_metrics.jsonl.gz",
+                "metrics/T1024_af3_mmseqs_metrics.npz",
                 "msa",
                 "msa/T1024_mmseqs.a3m",
                 "msa/T1024_mmseqs.json",
@@ -24,6 +27,8 @@
                 "top_ranked_structures/T1026_af3_mmseqs.cif"
             ],
             [
+                "T1024_af3_mmseqs_metrics.jsonl.gz:md5,4bd93fe58e8f083626b3883f0a8297b7",
+                "T1024_af3_mmseqs_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 "T1024_mmseqs.a3m:md5,2d5bea1d28ffa33dc01f46541bedc592",
                 "T1024_mmseqs.json:md5,ab416d112e67291b35c4d8666d830e71",
                 "T1026_mmseqs.a3m:md5,2d5bea1d28ffa33dc01f46541bedc592",
@@ -48,7 +53,7 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_COLABFOLD_SEARCH:MMSEQS_COLABFOLDSEARCH_BATCH:mmseqs": "48f2a22d5f68f595afdfb5e601ca11721cf17449"
             }
         ],
-        "timestamp": "2026-11-22T16:14:05.664720751",
+        "timestamp": "2026-12-02T17:03:23.96766643",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"

@@ -3,6 +3,11 @@
         "content": [
             6,
             [
+                "metrics",
+                "metrics/T1024_odde_server_metrics.jsonl.gz",
+                "metrics/T1024_odde_server_metrics.npz",
+                "metrics/T1026_odde_server_metrics.jsonl.gz",
+                "metrics/T1026_odde_server_metrics.npz",
                 "multiqc",
                 "multiqc/multiqc_data",
                 "multiqc/multiqc_data/.stub",
@@ -19,6 +24,10 @@
                 "top_ranked_structures/T1026_odde_server.cif"
             ],
             [
+                "T1024_odde_server_metrics.jsonl.gz:md5,eb56a43090940f99d40d0cc54ec54ed4",
+                "T1024_odde_server_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
+                "T1026_odde_server_metrics.jsonl.gz:md5,c508310fddab44b20c518c87ea0291bf",
+                "T1026_odde_server_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_server_report.html:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -27,7 +36,7 @@
                 "T1026_odde_server.cif:md5,d41d8cd98f00b204e9800998ecf8427e"
             ]
         ],
-        "timestamp": "2026-11-22T18:35:40.314197729",
+        "timestamp": "2026-12-02T19:24:45.963166357",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"
@@ -37,6 +46,11 @@
         "content": [
             7,
             [
+                "metrics",
+                "metrics/T1024_odde_mmseqs_metrics.jsonl.gz",
+                "metrics/T1024_odde_mmseqs_metrics.npz",
+                "metrics/T1026_odde_mmseqs_metrics.jsonl.gz",
+                "metrics/T1026_odde_mmseqs_metrics.npz",
                 "msa",
                 "msa/T1024_mmseqs.a3m",
                 "msa/T1024_mmseqs.json",
@@ -58,6 +72,10 @@
                 "top_ranked_structures/T1026_odde_mmseqs.cif"
             ],
             [
+                "T1024_odde_mmseqs_metrics.jsonl.gz:md5,eb56a43090940f99d40d0cc54ec54ed4",
+                "T1024_odde_mmseqs_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
+                "T1026_odde_mmseqs_metrics.jsonl.gz:md5,c508310fddab44b20c518c87ea0291bf",
+                "T1026_odde_mmseqs_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 "T1024_mmseqs.a3m:md5,2d5bea1d28ffa33dc01f46541bedc592",
                 "T1024_mmseqs.json:md5,ab416d112e67291b35c4d8666d830e71",
                 "T1026_mmseqs.a3m:md5,2d5bea1d28ffa33dc01f46541bedc592",
@@ -82,7 +100,7 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-22T18:32:56.596705702",
+        "timestamp": "2026-12-02T18:10:05.961713569",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"
@@ -92,6 +110,11 @@
         "content": [
             9,
             [
+                "metrics",
+                "metrics/T1024_odde_af2msa_metrics.jsonl.gz",
+                "metrics/T1024_odde_af2msa_metrics.npz",
+                "metrics/T1026_odde_af2msa_metrics.jsonl.gz",
+                "metrics/T1026_odde_af2msa_metrics.npz",
                 "msa",
                 "msa/T1024_af2msa",
                 "msa/T1026_af2msa",
@@ -111,6 +134,10 @@
                 "top_ranked_structures/T1026_odde_af2msa.cif"
             ],
             [
+                "T1024_odde_af2msa_metrics.jsonl.gz:md5,eb56a43090940f99d40d0cc54ec54ed4",
+                "T1024_odde_af2msa_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
+                "T1026_odde_af2msa_metrics.jsonl.gz:md5,c508310fddab44b20c518c87ea0291bf",
+                "T1026_odde_af2msa_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af2msa_report.html:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -133,7 +160,7 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-22T18:33:21.062893067",
+        "timestamp": "2026-12-02T18:15:58.462595971",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"
@@ -143,6 +170,9 @@
         "content": [
             8,
             [
+                "metrics",
+                "metrics/rich_sample_odde_af2msa_metrics.jsonl.gz",
+                "metrics/rich_sample_odde_af2msa_metrics.npz",
                 "msa",
                 "msa/rich_sample_af2msa",
                 "multiqc",
@@ -159,6 +189,8 @@
                 "top_ranked_structures/rich_sample_odde_af2msa.cif"
             ],
             [
+                "rich_sample_odde_af2msa_metrics.jsonl.gz:md5,22a794c22820eb5e758351bf51269f17",
+                "rich_sample_odde_af2msa_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "rich_sample_odde_af2msa_report.html:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -179,7 +211,7 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-22T18:34:47.730419007",
+        "timestamp": "2026-12-02T19:10:43.965189873",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"
@@ -192,6 +224,11 @@
                 "fasta",
                 "fasta/T1024.json",
                 "fasta/T1026.json",
+                "metrics",
+                "metrics/T1024_odde_af3msa_metrics.jsonl.gz",
+                "metrics/T1024_odde_af3msa_metrics.npz",
+                "metrics/T1026_odde_af3msa_metrics.jsonl.gz",
+                "metrics/T1026_odde_af3msa_metrics.npz",
                 "msa",
                 "msa/T1024_af3msa",
                 "msa/T1024_af3msa/T1024_data.json",
@@ -218,6 +255,10 @@
             [
                 "T1024.json:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026.json:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1024_odde_af3msa_metrics.jsonl.gz:md5,eb56a43090940f99d40d0cc54ec54ed4",
+                "T1024_odde_af3msa_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
+                "T1026_odde_af3msa_metrics.jsonl.gz:md5,c508310fddab44b20c518c87ea0291bf",
+                "T1026_odde_af3msa_metrics.npz:md5,76cdb2bad9582d23c1f6f4d868218d6c",
                 "T1024_data.json:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_data.json:md5,d41d8cd98f00b204e9800998ecf8427e",
                 ".stub:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -240,7 +281,7 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-22T18:34:08.0052508",
+        "timestamp": "2026-12-02T18:22:06.36793014",
         "meta": {
             "nf-test": "0.9.4",
             "nextflow": "25.10.4"

@@ -25,25 +25,25 @@ User-facing outputs are largely consistent across modes.
 <details markdown="1">
 <summary>Common output patterns</summary>
 
-- `<MODE>/top_ranked_structures/<SEQUENCE NAME>.{pdb,cif}` (format depends on the selected mode)
-- `<MODE>/<SEQUENCE NAME>_colabfold2_metrics.jsonl.gz` (scalar metrics, one record per value)
-- `<MODE>/<SEQUENCE NAME>_colabfold2_metrics.npz` (per-residue pLDDT and per-rank PAE matrices)
+- `top_ranked_structures/<SEQUENCE NAME>_<MODE>_<MSA>.{pdb,cif}` (format depends on the selected mode; one file per sample)
+- `metrics/<first sample of the batch>_<MODE>_<MSA>_metrics.jsonl.gz` (scalar metrics for every sample of the inference batch, one record per value)
+- `metrics/<first sample of the batch>_<MODE>_<MSA>_metrics.npz` (pLDDT vectors and PAE matrices for every sample of the batch)
 - `msa/<MSA TOOL>/<SEQUENCE NAME>.a3m` (raw MSA; see below)
 
 </details>
 
 ### ColabFold2
 
-ColabFold2 outputs are published directly under the selected public mode token, for example `alphafold3/<SEQUENCE NAME>/`, `boltz2/<SEQUENCE NAME>/`, or `opendde/<SEQUENCE NAME>/`. All three ESMFold2 model selections publish under `esmfold2/<SEQUENCE NAME>/`.
+Every selected mode folds the same MSA inputs and publishes its outputs under flat, per-sample file names that carry the mode and MSA-source tokens (e.g. `<SEQUENCE NAME>_boltz2_mmseqs.cif`), so multiple modes never collide.
 
 <details markdown="1">
 <summary>Output files</summary>
 
-- `<MODE>/` (the selected public mode token)
-  - `top_ranked_structures/<SEQUENCE NAME>.cif` (`.pdb` for the `alphafold2` modes) (top-ranked structure per input)
-  - `<first sample of the batch>_colabfold2_metrics.jsonl.gz` (scalar metrics for every sample in the batch)
-  - `<first sample of the batch>_colabfold2_metrics.npz` (pLDDT vectors and PAE matrices for every sample in the batch)
-  - `raw/` (published when `--save_intermediates` is enabled)
+- `top_ranked_structures/<SEQUENCE NAME>_<MODE>_<MSA>.cif` (`.pdb` for the `alphafold2` modes) (top-ranked structure per input)
+- `metrics/<first sample of the batch>_<MODE>_<MSA>_metrics.jsonl.gz` (scalar metrics for every sample in the batch)
+- `metrics/<first sample of the batch>_<MODE>_<MSA>_metrics.npz` (pLDDT vectors and PAE matrices for every sample in the batch)
+- `reports/<SEQUENCE NAME>_<MODE>_<MSA>_report.html` (interactive report per sample)
+- `raw/` (published when `--save_intermediates` is enabled)
 
 </details>
 
@@ -156,11 +156,11 @@ Depending on the selected options, additional top-level directories may be prese
 
 ### `--save_intermediates`
 
-Without this flag the inference work directories are pruned aggressively: only the top-ranked model's data (and the a3m MSAs) survive, since multiple seeds and diffusion rollouts write one structure and scores file per rank and nothing downstream consumes beyond rank 1. With `--save_intermediates` enabled, the unpruned raw intermediate files are published in mode-specific `raw/` directories instead.
+Without this flag the inference work directories are pruned aggressively: only the top-ranked model's data (and the a3m MSAs) survive, since multiple seeds and diffusion rollouts write one structure and scores file per rank and nothing downstream consumes beyond rank 1. With `--save_intermediates` enabled, the unpruned raw intermediate files are published under `raw/` instead (flat, sample-prefixed names that carry the mode and MSA-source tokens).
 
 Examples include:
 
-- `<MODE>/raw/` for the selected ColabFold2 mode (scores JSONs, ranked structures and the a3m MSAs of the batch; flat, sample-prefixed names)
+- `raw/` for every selected ColabFold2 mode (scores JSONs, ranked structures and the a3m MSAs of each batch)
 
 These raw outputs are intended for advanced debugging, reproducibility and method-specific downstream analyses. For detailed, canonical tool-specific native output specifications, see:
 
