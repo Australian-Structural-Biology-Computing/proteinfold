@@ -712,11 +712,19 @@ def build_modelcif(
         if plddt_values is None:
             raise ValueError(f'Missing {rank_key} pLDDT values in the packed pLDDT data')
         bp_model_i = next(biopy_struct.get_models())
-        residue_count = sum(
-            1 for chain in bp_model_i for res in chain if res.id[0] == ' '
-        )
-        if len(plddt_values) != residue_count:
-            raise ValueError(f'{rank_key}: expected {residue_count} pLDDT values, got {len(plddt_values)}')
+        # The packed pLDDT columns carry one value per residue of the
+        # predicted structure in file order - polymer residues and HETATM
+        # ligands alike, exactly like the legacy pLDDT TSV writer. Walk the
+        # model's residues consuming one value each, so a polymer residue
+        # picks up its own value even when ligand residues sit between
+        # chains; only polymer residues are assigned (ModelCIF carries no
+        # modelled confidence for ligands).
+        residues = [res for chain in bp_model_i for res in chain.get_residues()]
+        if len(plddt_values) != len(residues):
+            raise ValueError(
+                f'{rank_key}: expected {len(residues)} pLDDT values (one per residue), got {len(plddt_values)}'
+            )
+        residue_values = iter(zip(residues, plddt_values))
         model = _StructureModel(
             assembly=assembly,
             asym_map=asym_map,
@@ -724,25 +732,21 @@ def build_modelcif(
             name=f'{name} {rank_key}',
         )
 
-        # Assign per-residue pLDDT for this rank in residue order across all
-        # chains, matching the column order written by
-        # extract_metrics.extract_structs_plddt_to_tsv.
-        plddt_iter = iter(plddt_values)
+        plddt_iter = residue_values
         model_residues = []
         for chain in bp_model_i:
             asym = asym_map.get(chain.id)
             if asym is None:
+                # Unmapped chains still occupy positions in the pLDDT
+                # column; consume their values to keep the alignment.
+                for _ in chain.get_residues():
+                    next(plddt_iter)
                 continue
             seq_id = 1
             for res in chain.get_residues():
+                _residue, plddt_value = next(plddt_iter)
                 if res.id[0] != ' ':
                     continue
-                try:
-                    plddt_value = next(plddt_iter)
-                except StopIteration as err:
-                    raise ValueError(
-                        f'Insufficient pLDDT values for {rank_key} in the packed pLDDT data'
-                    ) from err
                 residue = asym.residue(seq_id)
                 model_residues.append(residue)
                 model.qa_metrics.append(LocalPLDDT(residue, plddt_value))

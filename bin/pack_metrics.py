@@ -23,10 +23,9 @@ import argparse
 import glob
 import gzip
 import json
+import math
 import os
 import sys
-
-import numpy as np
 
 sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
 
@@ -40,6 +39,19 @@ def score_files_for(raw_dir, sample_id):
 
 def struct_files_for(raw_dir, sample_id, struct_ext):
     return sorted(glob.glob(os.path.join(raw_dir, f"{sample_id}_rank_*.{struct_ext}")))
+
+
+def _legacy_value(value):
+    """Render a scalar like the legacy TSV formatting did.
+
+    Non-finite scores (chain-pair pTM/ipSAE of ligand chains, which have no
+    interface) cannot be JSON scalars under allow_nan=False; the legacy TSV
+    writer rendered them through f"{value:.4f}" - i.e. the string 'nan' -
+    which every consumer parses back and treats as unreported.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return f"{value:.4f}"
+    return value
 
 
 def pack_sample(sample_id, raw_dir, struct_ext, scalars_out, arrays_out, msa_in_dir=None):
@@ -119,7 +131,7 @@ def pack_sample(sample_id, raw_dir, struct_ext, scalars_out, arrays_out, msa_in_
         # Store the columns even when structure-only: rehydration writes the
         # legacy 'n/a' table from the array length, matching extract_metrics.
         for rank, column in zip(computed["ranks"], computed["plddt_cols"]):
-            arrays_out.add(metrics_store.array_key(sample_id, rank, "plddt"), np.asarray(column, dtype=np.float64))
+            arrays_out.add(metrics_store.array_key(sample_id, rank, "plddt"), column)
 
     for rank, pae in collected["pae_by_rank"].items():
         arrays_out.add(metrics_store.array_key(sample_id, rank, "pae"), metrics_store.quantize_pae(pae))
@@ -134,7 +146,7 @@ def pack_sample(sample_id, raw_dir, struct_ext, scalars_out, arrays_out, msa_in_
         )
 
     for record in records:
-        scalars_out.write(json.dumps(record, allow_nan=False) + "\n")
+        scalars_out.write(json.dumps({**record, "value": _legacy_value(record["value"])}, allow_nan=False) + "\n")
 
 
 def main():

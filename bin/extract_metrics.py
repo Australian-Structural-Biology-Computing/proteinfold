@@ -3,12 +3,12 @@
 import os
 import argparse
 import json
+import math
 import sys
 import warnings
 #import torch moved to a conditional import since too bulky import if not used
-import numpy as np
-import csv
 import re
+from utils import plddt_from_struct_b_factor, get_chain_ids
 
 
 """Per-sample metric extraction helpers for the packed metric stores.
@@ -129,6 +129,9 @@ def a3m_to_int(a3m_file, structure=None):
     """
     Convert an A3M MSA representation into an integer representation (0-21).
 
+    (numpy is imported lazily: the metric-packing path never reaches this
+    function, and the CI hosts that build test fixtures have no numpy.)
+
     Complex a3m files written by ColabFold collapse every entity to one span
     and carry the copy counts in a '#lengths\tcardinalities' header. The rows
     stay collapsed (the true merged depth); when a predicted structure is
@@ -145,6 +148,8 @@ def a3m_to_int(a3m_file, structure=None):
     """
     with open(a3m_file, "r") as f:
         lines = f.read().splitlines()
+
+    import numpy as np
 
     # Convert each sequence in the MSA (the '#'-header line, if any, is
     # skipped like any other non-FASTA first line).
@@ -353,7 +358,7 @@ def _scores_json_is_structure_only(scores_files):
         ranking_score = data.get("ranking_score")
         if ranking_score is not None:
             try:
-                if not np.isnan(float(ranking_score)):
+                if not math.isnan(float(ranking_score)):
                     return False
             except (TypeError, ValueError):
                 return False
@@ -378,7 +383,7 @@ def compute_plddt_columns(structures, scores_files=None, name="untitled"):
     if len(set(res_counts)) != 1:
         raise ValueError("Not all structures have the same number of residues!")
 
-    structure_only = all(np.all(plddt_col <= 0) for plddt_col in plddt_cols) and _scores_json_is_structure_only(scores_files)
+    structure_only = all(all(value <= 0 for value in plddt_col) for plddt_col in plddt_cols) and _scores_json_is_structure_only(scores_files)
     if structure_only:
         model_types = sorted({_model_type_from_scores_path(fn) for fn in scores_files})
         print(f"{name}: structure-only model ({', '.join(model_types)}): pLDDT/PAE unavailable (no confidence head)")
