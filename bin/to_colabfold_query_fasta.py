@@ -45,7 +45,7 @@ def _single_job(document):
     return document
 
 
-def protein_queries(document):
+def protein_queries(document, skip_protein_free=False):
     queries = []
     for entity in document.get("sequences", []):
         if not isinstance(entity, dict) or "protein" not in entity:
@@ -58,6 +58,8 @@ def protein_queries(document):
         copies = len(entity_ids) if isinstance(entity_ids, list) else 1
         queries.extend([sequence] * max(1, copies))
     if not queries:
+        if skip_protein_free:
+            return None
         raise ValueError(
             "Offline ColabFold2 MSA generation needs at least one protein entity; "
             "use --use_msa_server for an RNA/ligand-only AlphaFold3 JSON"
@@ -84,11 +86,22 @@ def fasta_sequences(path):
     return sequences
 
 
-def sample_queries(input_path):
-    """Colon-joined query sequence for one sample input (FASTA or AF3 JSON)."""
+def sample_queries(input_path, skip_protein_free=False):
+    """Colon-joined query sequence for one sample input (FASTA or AF3 JSON).
+
+    A JSON carrying no protein entity returns None when skip_protein_free is
+    set: the sample cannot serve the AlphaFold2 backends but its raw JSON is
+    still folded by the AF3-family backends, so the batch skips it with a
+    warning instead of failing every sample sharing the conversion task.
+    """
     input_path = Path(input_path)
     if input_path.suffix == ".json":
-        queries = protein_queries(_single_job(json.loads(input_path.read_text(encoding="utf-8"))))
+        queries = protein_queries(
+            _single_job(json.loads(input_path.read_text(encoding="utf-8"))),
+            skip_protein_free=skip_protein_free,
+        )
+        if queries is None:
+            return None
     else:
         queries = fasta_sequences(input_path)
         if not queries:
@@ -134,7 +147,17 @@ def run_batch(args):
 
     entries = []
     for sample_id, record_id, input_name in rows:
-        entries.append((sample_id, record_id, sample_queries(_staged_path(input_name))))
+        query = sample_queries(_staged_path(input_name), skip_protein_free=True)
+        if query is None:
+            # Protein-free AlphaFold3 JSON: nothing for the AlphaFold2
+            # backends to search or fold, but the raw JSON still reaches the
+            # AF3-family backends, so skip this sample and keep the batch.
+            print(
+                f"Skipping sample {sample_id} with unsupported entities for the AlphaFold2 backend",
+                file=sys.stderr,
+            )
+            continue
+        entries.append((sample_id, record_id, query))
 
     queries = entries
 

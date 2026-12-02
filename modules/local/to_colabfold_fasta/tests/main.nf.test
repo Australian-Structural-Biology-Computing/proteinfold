@@ -144,4 +144,42 @@ nextflow_process {
             )
         }
     }
+
+    test("skips a protein-free JSON without failing the batch") {
+        // A ligand-only AlphaFold3 JSON has no query for the AlphaFold2
+        // backends; the batch must keep converting its other samples (the
+        // raw JSON still reaches the AF3-family backends through the
+        // workflow's separate channel).
+        def ligandInput = new File("$outputDir/to_colabfold_fasta/ligand_only.json").absolutePath
+        def secondInput = new File("$outputDir/to_colabfold_fasta/second.fasta").absolutePath
+
+        setup {
+            file("$outputDir/to_colabfold_fasta/ligand_only.json").text =
+                '{"sequences":[{"ligand":{"id":["L1"],"ccdCodes":["ATP"]}}]}'
+        }
+
+        when {
+            process {
+                """
+                input[0] = [
+                    [ [ [ id: 'ligand_only' ], file('${ligandInput}', checkIfExists: true) ], [ [ id: 'second' ], file('${secondInput}', checkIfExists: true) ] ],
+                    [ file('${ligandInput}', checkIfExists: true), file('${secondInput}', checkIfExists: true) ]
+                ]
+                input[1] = -1
+                input[2] = true
+                """
+            }
+        }
+
+        then {
+            def asList = { value -> value instanceof List ? value : [value] }
+            assertAll(
+                { assert process.success },
+                // Only the convertible sample is emitted; the protein-free
+                // JSON is skipped with a warning on the task's stderr.
+                { assert asList(process.out.queries[0][1]).size() == 1 },
+                { assert path(asList(process.out.queries[0][1])[0].toString()).text == '>second\nAAAA\n' },
+            )
+        }
+    }
 }
