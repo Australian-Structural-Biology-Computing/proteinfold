@@ -44,9 +44,11 @@ nextflow_workflow {
             def columns = ['schema_version', 'execution_status', 'evaluation_status',
                 'failure_reason', 'scoring_scope', 'scored_residues', 'reference_coverage',
                 'model_coverage', 'lddt', 'tm_score', 'mask_policy', 'ost_version']
-            // Parser diagnostics can include staged paths; check malformed input above.
-            def results = scores.findAll { id, result -> id != 'malformed' }.sort().collectEntries { id, result ->
-                [(id): columns.collectEntries { column -> [(column): result[column]] }]
+            // Parser diagnostics can include staged paths; assert those above and
+            // snapshot the malformed record's stable status and metric fields.
+            def results = scores.sort().collectEntries { id, result ->
+                def stable_columns = id == 'malformed' ? columns - 'failure_reason' : columns
+                [(id): stable_columns.collectEntries { column -> [(column): result[column]] }]
             }
             assert snapshot(results).match()
 

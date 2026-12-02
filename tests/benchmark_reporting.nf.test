@@ -2,6 +2,8 @@ nextflow_workflow {
     name "Benchmark configurations and raw CSV reporting"
     script "tests/benchmark_reporting_probe.nf"
     workflow "BENCHMARK_REPORTING_PROBE"
+    // Exercise report assembly with stub scores; real coverage is checked by comparison.nf.test.
+    profile "test"
     tag "benchmark"
 
     test("retains separate seeds and includes missing predictions in CSV") {
