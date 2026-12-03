@@ -9,7 +9,7 @@ nextflow_workflow {
     test("retains separate seeds and includes missing predictions in CSV") {
         when {
             params {
-                outdir = "$outputDir/out"
+                outdir = "$outputDir"
                 benchmark_methods = [esmfold: [weights_id: 'fixture-v1', msa_type: 'query_only']]
                 use_gpu = false
                 esmfold_num_recycles = 8
@@ -65,9 +65,12 @@ nextflow_workflow {
                 [seed: meta.seed, use_gpu: meta.settings.use_gpu,
                  esmfold_num_recycles: meta.settings.esmfold_num_recycles]
             }.sort { a, b -> a.seed <=> b.seed }
-            assert snapshot(columns, snapshot_rows, snapshot_settings).match()
+            assert snapshot(
+                columns, snapshot_rows, snapshot_settings,
+                removeNextflowVersion("$outputDir/versions.yml")
+            ).match()
             metadata.each { meta ->
-                assert new File("$outputDir/out/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
+                assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
         }
     }

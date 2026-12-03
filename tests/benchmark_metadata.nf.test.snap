@@ -1,0 +1,16 @@
+{
+    "preserves canonical hashing, labels, sample overrides, zero and false": {
+        "content": [
+            {
+                "Workflow": {
+                    "nf-core/proteinfold": "v2.1.0dev"
+                }
+            }
+        ],
+        "timestamp": "2026-12-03T16:53:58.614822605",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "25.10.4"
+        }
+    }
+}

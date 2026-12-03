@@ -117,9 +117,15 @@ nextflow_function {
 
     test("preserves canonical hashing, labels, sample overrides, zero and false") {
         function "benchmarkIdentityContract"
+        when {
+            params {
+                outdir = "$outputDir"
+            }
+        }
         then {
             assert function.success
             assert function.result == true
+            assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()
         }
     }
 }
