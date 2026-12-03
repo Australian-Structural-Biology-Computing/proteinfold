@@ -10,16 +10,13 @@ The pipeline is built using [Nextflow](https://www.nextflow.io/) and predicts pr
 
 - [AlphaFold2](https://github.com/google-deepmind/alphafold)
 - [AlphaFold3](https://github.com/google-deepmind/alphafold3)
-- [Boltz](https://github.com/jwohlwend/boltz)
 - [ColabFold](https://github.com/sokrypton/ColabFold)
-- [ColabFold2](https://github.com/sokrypton/ColabFold)
-- [ESMFold](https://github.com/facebookresearch/esm)
 
 See main [README.md](https://github.com/nf-core/proteinfold/blob/master/README.md) for a condensed overview of the steps in the pipeline, and the bioinformatics tools used at each step.
 
 The directories listed below will be created in the output directory after the pipeline has finished. All paths are relative to the top-level results directory.
 
-Exact subdirectories depend on the selected mode(s). In a multi-mode run (for example `alphafold2,boltz`) you will typically see top-level directories such as `alphafold2/`, `boltz/`, `multiqc/`, `reports/`, `compare/`, and `pipeline_info/`.
+Exact subdirectories depend on the selected mode. A run will typically contain top-level directories such as `top_ranked_structures/`, `metrics/`, `multiqc/`, `reports/`, and `pipeline_info/`.
 
 ### Prediction outputs (all modes)
 
@@ -126,24 +123,37 @@ lDDT uses OpenStructure's default stereochemical checks. TM-score uses its built
 ### ColabFold2
 
 ColabFold2 outputs are published directly under the selected public mode token, for example `colabfold2-alphafold3/<SEQUENCE NAME>/`, `colabfold2-boltz2/<SEQUENCE NAME>/`, or `opendde/<SEQUENCE NAME>/`. All three ESMFold2 model selections publish under `esmfold2/<SEQUENCE NAME>/`.
+=======
+The output directory stays flat: every result file carries a short mode tag
+(`<MODE>`) and a short MSA-source tag (`<MSA>`) in its name instead of living
+in per-mode directories, so multiple prediction modes and MSA sources can
+write into the same tree without colliding. The mode shorthands are `af2`
+(alphafold2), `af3` (alphafold3), `bz2` (boltz2), `chai1`, `esm2` (esmfold2),
+`if2` (intellifold2), `odde` (opendde), `of3` (openfold3), `ob0` (openbind0),
+`px2` (protenix2) and `rf3` (rosettafold3); all three ESMFold2 model
+selections publish under the `esm2` tag. The MSA-source shorthands are
+`mmseqs` (`colabfold_search`), `af2msa` (`alphafold2_msa`), `af3msa`
+(`alphafold3_msa`), `server` (ColabFold MSA server) and `byo`
+(sample-sheet-provided MSAs).
+>>>>>>> origin/dev
 
 <details markdown="1">
 <summary>Output files</summary>
 
-- `<MODE>/` (the selected public mode token)
-  - `top_ranked_structures/<SEQUENCE NAME>.cif` (top-ranked structure per input)
-  - `<SEQUENCE NAME>/<SEQUENCE NAME>_plddt.tsv`
-  - `<SEQUENCE NAME>/<SEQUENCE NAME>_{confidence,ptm,iptm,ipsae,chainwise_iptm,chainwise_ipsae}.tsv`
-  - `<SEQUENCE NAME>/<SEQUENCE NAME>_colabfold2_msa.tsv`
-  - `<SEQUENCE NAME>/paes/<SEQUENCE NAME>_1_pae.tsv` (rank-1 only; published when the backend emits a PAE)
-  - `<SEQUENCE NAME>/raw/` (published when `--save_intermediates` is enabled)
+- `top_ranked_structures/<SEQUENCE NAME>_<MODE>_<MSA>.{cif,pdb}` (`.pdb` for the `alphafold2` modes) (top-ranked structure per input, mode and MSA source)
+- `metrics/<SEQUENCE NAME>_<MODE>_<MSA>_<METRIC>.tsv` with `<METRIC>` one of
+  `plddt`, `confidence`, `ptm`, `iptm`, `ipsae`, `chainwise`, `msa`
+  (per-prediction MSA depth summary)
+- `metrics/<SEQUENCE NAME>_<MODE>_<MSA>_<RANK>_pae.tsv` (rank-1 only; published when the backend emits a PAE)
+- `reports/<SEQUENCE NAME>_<MODE>_<MSA>_report.html` (report per sequence, mode and MSA source)
+- `raw/` (published when `--save_intermediates` is enabled; file names embed the backend model type)
 
 </details>
 
 > [!NOTE]
 > Select the ESMFold2 language-model variants with `--mode esmfold2 --esmfold2_model lm300m` or `--mode esmfold2 --esmfold2_model lm600m`. Confidence output depends on the checkpoint and runtime: pLDDT may contain finite scores or `n/a`, PAE may contain finite scores or `NaN`, and unavailable summary metrics remain empty.
 
-### pLDDT (`{meta.id}_plddt.tsv`)
+### pLDDT (`<SEQUENCE NAME>_<MODE>_<MSA>_plddt.tsv`)
 
 Confidence values per residue, rounded to 2 decimal places. Each ranked result gets its own column (for all-atom modules, atomic token confidences are processed to a naive mean value across the residue).
 
@@ -159,7 +169,7 @@ Positions	rank_0	rank_1	rank_2	rank_3	rank_4
 ...
 ```
 
-### MSA (`{meta.id}_{meta.mode}_msa.tsv`)
+### MSA (`<SEQUENCE NAME>_<MODE>_<MSA>_msa.tsv`)
 
 The amino acid characters are converted to integers `0-19`, unknown as 20, **integer `21`** represents the gap character.
 
@@ -174,7 +184,7 @@ The amino acid characters are converted to integers `0-19`, unknown as 20, **int
 
 This allows easy sequence identity calculation when processing as a `numpy` array.
 
-### (i)pTM (`{meta.id}_[i]ptm.tsv`)
+### (i)pTM (`<SEQUENCE NAME>_<MODE>_<MSA>_[i]ptm.tsv`)
 
 (i)pTM scores, rounded to 3 decimal places, listed by the rank number (currently unsorted - to reflect models and seeds where appropriate).
 
@@ -206,25 +216,36 @@ This allows easy sequence identity calculation when processing as a `numpy` arra
 8 0.595
 ```
 
-### chain-wise (i)pTM (`{meta.id}_chainwise_[i]ptm.tsv`)
+### chain-wise pTM/iPTM (`<SEQUENCE NAME>_<MODE>_<MSA>_chainwise.tsv`)
 
-Chain-wise iPTM values, rounded to 4 decimal places, with chain-pair lettering as the row (`X:Y`) and rank number as the column. Where available, self-scores are included as `X:X`.
+Chain-wise pTM and interface iPTM values, rounded to 4 decimal places, with chain-pair lettering as the row (`X:Y`) and rank number as the column. The on-diagonal `X:X` rows are the per-chain pTM; the off-diagonal `X:Y` rows are the pairwise interface iPTM. The values are program-native for every mode: the AlphaFold3-family backends write the chain-pair ipTM matrix and per-chain pTM of their own confidence head into the scores JSON (surfaced by the bundled `colabfold_batch_af3_chainwise.py` wrapper), and the AlphaFold2 backends write the same keys from their `--calc-extra-ptm` pass; both report one entry per unordered chain pair (the AF3 confidence head writes the same value into both orientations of its symmetric matrix). Ranks a mode does not score are `n/a`.
 
 ```
 0	1	2
+A:A	0.3810	0.3790	0.3850
 A:B	0.2880	0.2750	0.2900
-B:A	0.2904	0.2801	0.2915
+B:B	0.4000	0.3980	0.4050
 ```
 
-In the HTML reports, chainwise iPTM and ipSAE are displayed as chain-by-chain matrices for each ranked model. Modes that do not emit these metrics omit the corresponding report sections.
+In the HTML reports, chainwise iPTM and ipSAE are displayed as chain-by-chain matrices; the chainwise iPTM matrix carries the per-chain pTM on its diagonal (A:A). Modes that do not emit these metrics omit the corresponding report sections. Each report shows the top-ranked structure of each requested mode.
 
-**IpTM Derivation and Attribution**
+**ipSAE Attribution**
 
-- **Derived vs native values:** iPTM values may come either from the prediction program itself (when the program emits an `iptm` or chain-pair matrix) or be derived after-the-fact by running the `ipsae.py` utility included in this pipeline. Derived values are generated from the model's PAE/PAE-like output and are not guaranteed to be numerically identical to program-native iPTM values; they follow the ipSAE/ipTM algorithm used by the IPSAE project and are intended to provide a consistent interface-derived score when a native value is not available.
-- **Default cutoffs used when deriving:** when `extract_metrics.py` derives iPTM/ipSAE it invokes `ipsae.py` with a PAE cutoff of `10` and a distance cutoff of `15` (these are currently hard-coded in the extraction step). If you require different thresholds, compute iPTM/ipSAE externally or update the extraction call accordingly.
-- **Third-party attribution:** the `ipsae.py` utility bundled in `bin/` is derived from the IPSAE project by the Dunbrack Lab (https://github.com/DunbrackLab/IPSAE/). The original script includes an MIT-style header; keep that header intact if the file is redistributed. Please consult the IPSAE repository for full details and citation information.
+- The global ipSAE (and the per-chain-pair pDockQ/pDockQ2 scores) come from colabfold's own `get_interface_scores` implementation, which the AlphaFold2 backends run natively and the AlphaFold3-family backends receive through the bundled `colabfold_batch_af3_chainwise.py` wrapper. That implementation is a rework of the IPSAE project by the Dunbrack Lab (https://github.com/DunbrackLab/IPSAE/); consult the IPSAE repository for full details and citation information.
 
-### PAE (`{meta.id}_{rank_number}_pae.tsv`)
+### chain-wise ipSAE (`<SEQUENCE NAME>_<MODE>_<MSA>_chainwise_ipsae.tsv`)
+
+Per-chain-pair ipSAE values, rounded to 4 decimal places, with chain-pair lettering as the row (`X:Y`) and rank number as the column. These come straight from colabfold's native `get_interface_scores` computation, which the AlphaFold2 backends run for every complex and the AlphaFold3-family backends receive through the bundled `colabfold_batch_af3_chainwise.py` wrapper. ipSAE is asymmetric - the alignment runs from each chain against the other - so both orientations are kept:
+
+```
+0	1
+A:B	0.7100	0.3050
+B:A	0.6900	0.2980
+```
+
+In the HTML reports, the ipSAE matrix is displayed chain-by-chain for each ranked model alongside the chainwise iPTM matrix. Modes that do not emit this metric omit the report section.
+
+### PAE (`<SEQUENCE NAME>_<MODE>_<MSA>_<RANK>_pae.tsv`)
 
 Predicted alignment error of residues `j` aligned by residue `i`, rounded to 4 decimal places.
 The row number gives you the index of residue `i` and the column value within the row gives the index of residue `j` for the 2D PAE matrix.
@@ -242,46 +263,37 @@ Each model prediction generates a separate file containing the rank number. Rank
 
 #### Example report plots
 
-The report exports include key visualisations such as sequence coverage, predicted Local Distance Difference Test (pLDDT), and Predicted Aligned Error (PAE).
+The report shows the top-ranked structure in a Molstar viewer beside the Predicted Aligned Error (PAE) matrix, with the MSA sequence-coverage plot underneath. The views are cross-linked: drag-selecting a block in the PAE matrix or a position range in the MSA coverage plot highlights the corresponding residues in the structure, and clicking a residue in the structure highlights it in the plots. The PAE heatmap is resampled with a proper area average (each plot pixel averages every token whose lane overlaps it), so blocks and diagonal stripes stay faithful when the matrix is drawn smaller than the token count. Hovering the PAE reports the expected position error in Ångströms for the residue pair; hovering the MSA reports sequence identity to the query and column coverage. A sequence panel shows each chain's residues as one-letter codes in a numbered grid whose row length adapts to the panel width in steps of ten (rows break at chain boundaries; ligands keep their residue names and are coloured by their chain id like every other chain), with the chain identity shown only by a coloured chip on a heading line above each chain (a Hide/Show toggle in the section header collapses the panel); clicking a residue or dragging a range there highlights it in the structure, the PAE matrix and the MSA coverage plot (Shift adds to the selection instead of replacing it, and removes a click or range that is already fully selected), and selections made in any other view highlight the corresponding residues in the sequence with a continuous band under the covered letters. Black separator lines mark the chain boundaries on both plots, and the MSA rows are ordered with the query (and the most similar sequences) at the top, drawn in the same rainbow colour scale as the previous static coverage plot. The MSA coverage plot embeds every sequence (no row subsampling) and resamples the full matrix into the plot area. In the ipSAE/ipTM colourings a click selects whole chains instead of single residues: a diagonal block selects that chain and an off-diagonal block selects both chains of the pair. Holding Shift while clicking or dragging in the PAE matrix or the MSA coverage plot adds the new selection to the current one instead of replacing it. Those colourings are click-only (dragging selects nothing), the selection itself persists across colouring switches (the structure, MSA and sequence keep their highlights), but residue-level bands are drawn on the matrix only in the PAE colouring - switching back to it re-draws the current selection with the same row/column bands it had before. Residues are coloured by pLDDT (from the B-factor column); a `pLDDT | Chain` toggle above the viewer (selected tabs are marked with a dark pill) switches to chain colouring where every atom of a chain stays within that chain's colour family — carbons take the chain colour itself (the same shared palette as the chain legend chips and the matrix axis bands, so each chain reads as the same colour across views) while every other atom keeps its default CPK element colour; ligand chains are treated identically, and the click-to-focus visual of a selected residue follows the active colouring as well.
+
+Additional PAE features:
+
+- **Ligand lanes:** non-protein tokens (ligands, cofactors, ions) are grouped into fixed-width lanes on both PAE axes, coloured by their chain id like the polymer chains; each chain of a multi-chain ligand prediction gets its own lane. The matrix works in the prediction's native token space: per-token chain ids from the prediction output (written into the PAE TSV by the metrics extraction) place chain boundaries and ligand lanes correctly even when ligands are scored one token per atom, and every token is mapped back onto its structure residue so cross-highlighting with the structure, MSA and sequence keeps working. Only a matrix without any token information falls back to the unlabelled mismatch warning. Hovering a ligand lane names the ligand and its PAE to the selected residue. The matrix is drawn in the standard PAE orientation: the first token sits in the top-left corner, so chain bands read in the same order on both axes.
+- **Off-diagonal selection:** dragging a rectangle that spans two different chain blocks selects both the aligned (row) block and the scored (column) block — drawn as a horizontal band across the selected rows crossing a vertical band down the selected columns; a single-cell click selects the residue pair. Selections made from the structure or the MSA draw both bands through each selected residue.
+- **Chainwise score overlay:** when chainwise ipSAE or ipTM values are available, a `PAE | ipTM | ipSAE` toggle above the matrix switches the block colouring from the PAE heatmap to the interface score of each chain pair (same-chain blocks are grey, unreported pairs near-white), with the score value printed on each reported block - in a label colour chosen by the block fill's luminance so it stays readable across the whole score ramp - and only when the block is large enough to hold it: small blocks such as the fixed-width ligand lanes stay clean and report their score on hover. The tooltips switch accordingly and the fallback chainwise tables only appear when no PAE matrix is available.
 
 ##### Sequence coverage
 
 ![Sequence coverage](images/sequence_coverage_proteinfold-v2.png?raw=true "Example sequence coverage plot")
 
-##### predicted Local Distance Difference Test (pLDDT)
-
-![pLDDT](images/plddt_proteinfold-v2.png?raw=true "Example pLDDT plot")
-
 ##### Predicted Aligned Error (PAE)
 
 ![PAE](images/pae_proteinfold-v2.png?raw=true "Example PAE plot")
 
-### Per-mode reports and comparisons
+> The example figures above predate the current report layout, which shows the
+> Molstar structure viewer beside the PAE matrix with the pLDDT colour legend
+> instead of a separate per-residue pLDDT plot.
+
+### Per-mode reports
 
 <details markdown="1">
 <summary>Output files</summary>
 
 - `reports/`
-  - `<SEQUENCE NAME>_<MODE>_report.html` (single-mode report per sequence/mode)
-- `compare/`
-  - `<SEQUENCE NAME>_comparison_report.html` (present when running multiple modes)
+  - `<SEQUENCE NAME>_<MODE>_<MSA>_report.html` (report per sequence, mode and MSA source; both are shorthand tags)
 
 </details>
 
 ### Foldseek structural similarity search
-
-If Foldseek is enabled (`--skip_foldseek false`), results are written to:
-
-<details markdown="1">
-<summary>Output files</summary>
-
-- `foldseek_easysearch/`
-  - `<SEQUENCE NAME>_<MODE>_foldseek.html` (default output format)
-  - `<SEQUENCE NAME>.m8` (tabular output when `--foldseek_easysearch_arg` does not include `--format-mode 3`)
-
-</details>
-
-Foldseek runs on top-ranked structures from each selected mode and sequence. By default, the pipeline uses `--format-mode 3` and publishes HTML reports.
 
 ### MultiQC report
 
@@ -316,27 +328,20 @@ Results generated by MultiQC collate QC metrics from the selected structure-pred
 
 ### Additional intermediate outputs
 
-Depending on the selected mode(s) and options, additional top-level directories may be present, for example:
+Depending on the selected options, additional top-level directories may be present, for example:
 
-- `mmseqs/results/` (for MMseqs2 outputs such as `.a3m` files)
-- `split/output_msa/` (for split-MSA intermediate CSV outputs)
+- `msa/` (raw MSA results; file names carry an MSA-tool shorthand — `mmseqs` for `colabfold_search`, `af2msa`/`af3msa` for the data-pipeline tools, e.g. `<SEQUENCE NAME>_mmseqs.a3m` and `<SEQUENCE NAME>_mmseqs.json`)
 
 ### `--save_intermediates`
 
-If `--save_intermediates` is enabled, extra raw intermediate files are published in mode-specific `raw/` directories.
+If `--save_intermediates` is enabled, extra raw intermediate files are published under a flat `raw/` directory.
 
 Examples include:
 
-- `alphafold2/<MODE>/<SEQUENCE NAME>/raw/`
-- `colabfold/<SEQUENCE NAME>/raw/`
-- `<MODE>/<SEQUENCE NAME>/raw/` for ColabFold2 modes
-- `boltz/<SEQUENCE NAME>/boltz_results_<SEQUENCE NAME>/`
-- `alphafold3/<SEQUENCE NAME>/raw/`
+- `raw/` for every selected ColabFold2 mode (the file names embed the backend model type, e.g. `<SEQUENCE NAME>_rank_001_alphafold3_seed_000_sample_0.cif`)
 
 These raw outputs are intended for advanced debugging, reproducibility and method-specific downstream analyses. For detailed, canonical tool-specific native output specifications, see:
 
 - [AlphaFold2](https://github.com/google-deepmind/alphafold?tab=readme-ov-file#alphafold-output)
 - [AlphaFold3](https://github.com/google-deepmind/alphafold3/blob/main/docs/output.md)
-- [Boltz](https://github.com/jwohlwend/boltz/blob/main/docs/prediction.md#output)
 - [ColabFold](https://www.ebi.ac.uk/training/online/courses/alphafold/advanced-modeling-and-applications-of-predicted-protein-structures/customising-alphafold-structure-predictions/outputs-from-colabfold/)
-- [ESMFold](https://github.com/facebookresearch/esm)

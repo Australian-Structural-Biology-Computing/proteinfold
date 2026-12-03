@@ -1,17 +1,13 @@
 #!/usr/bin/env python3
 
-import pickle
 import os
 import argparse
 import json
-import subprocess
 import sys
-import tempfile
 import warnings
 #import torch moved to a conditional import since too bulky import if not used
 import numpy as np
 import csv
-import string
 import re
 from utils import plddt_from_struct_b_factor, get_chain_ids
 
@@ -42,16 +38,318 @@ AA_to_int = {
    ".": 20, "-": 21
 }
 
-def a3m_to_int(a3m_file):
+def parse_a3m_cardinality_header(first_line):
+    """Parse a ColabFold complex-a3m header '#len1,...,lenN\tcard1,...,cardN'.
+
+    ColabFold writes complex a3m files with every MSA row collapsed to one
+    span per unique entity (colabfold.input.msa_to_str resets cardinality to
+    1 before building the rows); the copy counts live only in this header,
+    and ColabFold's own reader expands them. Returns (lengths, cardinalities)
+    or None for plain single-chain a3m files and unrecognised headers.
+    """
+    if not first_line.startswith("#"):
+        return None
+    fields = first_line[1:].split("\t")
+    if len(fields) < 2:
+        return None
+    try:
+        lengths = [int(x) for x in fields[0].split(",")]
+        cards = [int(x) for x in fields[1].split(",")]
+    except ValueError:
+        return None
+    if not lengths or len(lengths) != len(cards):
+        return None
+    if any(length <= 0 for length in lengths) or any(card <= 0 for card in cards):
+        return None
+    return lengths, cards
+
+def read_structure_polymer_sequences(struct_file):
+    """Ordered (chain id, one-letter sequence) for a structure's polymer chains.
+
+    Order matters: prediction outputs arrange chains in the featurised batch
+    order, which for AF3-family backends is the sorted-chain order rather than
+    the input order, and the MSA coverage plot aligns its columns against this
+    order. Waters are skipped and non-standard residues map to X so modified
+    polymer chains still match their a3m entity; ligand-only chains (every
+    residue a HETATM) are excluded since they carry no MSA columns.
+    """
+    from Bio import PDB
+    if str(struct_file).endswith(".pdb"):
+        parser = PDB.PDBParser(QUIET=True)
+        structure = parser.get_structure("msa_order", struct_file)
+    elif str(struct_file).endswith(".cif"):
+        parser = PDB.MMCIFParser(QUIET=True)
+        structure = parser.get_structure("msa_order", struct_file)
+    else:
+        raise ValueError(f"{struct_file} is neither a PDB or mmCIF file!")
+    chains = []
+    for model in structure:
+        for chain in model:
+            letters = []
+            has_polymer = False
+            for residue in chain:
+                hetflag = residue.id[0]
+                if hetflag == "W":
+                    continue
+                if hetflag == " ":
+                    has_polymer = True
+                letters.append(PDB.Polypeptide.protein_letters_3to1.get(residue.resname.upper(), "X"))
+            # A chain whose residues are all HETATM records is a ligand (or an
+            # exotic single-modified-residue chain, which the sequence match
+            # below would reject anyway, falling back to the collapsed MSA).
+            if letters and has_polymer:
+                chains.append((chain.id, "".join(letters)))
+        break  # first model only - predictions carry a single model
+    return chains
+
+def order_copies_by_chain_ids(id_spans, structure_chain_ids):
+    """Order an MSA's entity copies into a structure's chain order by id.
+
+    The predicted structure arranges chains in the featurised batch order -
+    for AF3-family backends the sorted-chain order, which multi-copy inputs
+    (entity 'id' lists) interleave relative to the input order the MSA rows
+    follow. Each chain id claims the entity copy carrying that id; ligand and
+    nucleic chains claim nothing (they have no protein MSA columns). Returns
+    the (entity, copy) pairs in structure order, or None when a copy stays
+    unmatched or an id repeats - the caller then keeps the collapsed MSA
+    unordered, which the viewer safely leaves unlinked rather than
+    misaligning bands against the wrong chain.
+    """
+    claimed = {}
+    for chain_id, entity, copy in id_spans:
+        if chain_id is None or chain_id in claimed:
+            return None
+        claimed[chain_id] = (entity, copy)
+    order = []
+    for chain_id in structure_chain_ids:
+        pair = claimed.pop(chain_id, None)
+        if pair is not None:
+            order.append(pair)
+    if claimed or not order:
+        return None
+    return order
+
+
+def order_copies_by_sequences(entity_sequences, cards, structure_sequences):
+    """Order an MSA's entity copies into a structure's chain order by sequence.
+
+    Used for a3m inputs, which carry no chain ids: each structure polymer
+    chain is matched to an unused entity copy by exact one-letter sequence.
+    Copies of one entity share a sequence and MSA, so they are
+    interchangeable. Returns the (entity, copy) pairs in structure order, or
+    None when any chain (or copy) stays unmatched.
+    """
+    groups = [(entity, copy) for entity, card in enumerate(cards) for copy in range(card)]
+    used = set()
+    order = []
+    for _, chain_sequence in structure_sequences:
+        match = next(
+            (
+                g for g, (entity, _) in enumerate(groups)
+                if g not in used and entity_sequences[entity] == chain_sequence
+            ),
+            None,
+        )
+        if match is None:
+            return None
+        used.add(match)
+        order.append(groups[match])
+    if len(used) != len(groups):
+        return None
+    return order
+
+
+class MissingMsaError(ValueError):
+    """The job carries no protein MSA at all (e.g. language-model variants)."""
+
+
+class NonProteinOnlyError(ValueError):
+    """The job has no protein entity, so there is nothing to cover."""
+
+
+def _a3m_text_rows(text):
+    """Sequence rows of an embedded a3m text block, in file order."""
+    if not text or not text.strip():
+        return []
+    if "\n" not in text and not text.startswith(">"):
+        # A file path rather than embedded text; the merge step always embeds,
+        # so treat anything else as absent.
+        return []
+    rows = []
+    for line in text.splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        if line.startswith(">"):
+            rows.append("")
+        elif rows:
+            rows[-1] += line
+        else:
+            rows.append(line)
+    return rows
+
+
+def af3_msa_json_to_int(json_path, structure=None):
+    """Build the collapsed MSA coverage matrix from an AlphaFold3-format JSON.
+
+    The JSON is the merged MSA the inference consumed, and - unlike the a3m
+    ColabFold writes back out - it names every chain: an entity's 'id' list
+    holds one entry per copy. The rows stay collapsed to one span per entity
+    (the true merged depth); the copy layout is matched against the predicted
+    structure's chain ids and returned as the display span order for the
+    report, which splits the copies out after sorting the rows by identity -
+    so every copy of a subunit is sorted and coloured from the same
+    per-entity row. Proteins only: nucleic entities have no protein MSA
+    columns.
+
+    Returns (rows, spans): the integer rows in entity order plus the
+    (length, entity) span layout in display column order, or spans=None when
+    the chain ids cannot be matched against the structure - the caller then
+    writes the plain collapsed matrix, which the report leaves unlinked
+    rather than misaligned.
+    """
+    with open(json_path, encoding="utf-8") as handle:
+        document = json.load(handle)
+    if isinstance(document, list):
+        if len(document) != 1:
+            raise ValueError(
+                "ColabFold2 requires one AlphaFold3 job per samplesheet row; "
+                f"the JSON contains {len(document)} jobs"
+            )
+        document = document[0]
+
+    entities = []
+    for entity in document.get("sequences", []):
+        if not isinstance(entity, dict) or "protein" not in entity:
+            continue
+        protein = entity["protein"]
+        sequence = protein.get("sequence") if isinstance(protein, dict) else None
+        if not sequence:
+            continue
+        ids = protein.get("id")
+        id_list = list(ids) if isinstance(ids, list) else ([ids] if ids else [])
+        entities.append({
+            "ids": id_list,
+            "sequence": sequence,
+            "paired": _a3m_text_rows(protein.get("pairedMsa")),
+            "unpaired": _a3m_text_rows(protein.get("unpairedMsa")),
+        })
+    if not entities:
+        raise NonProteinOnlyError(
+            f"{json_path}: the job has no protein entity; there is no MSA "
+            "coverage to report"
+        )
+    if not any(entity["paired"] or entity["unpaired"] for entity in entities):
+        raise MissingMsaError(
+            f"{json_path}: no protein entity carries an MSA"
+        )
+
+    lengths = [len(entity["sequence"]) for entity in entities]
+    rows = _coverage_rows(entities, lengths, json_path)
+    if rows is None:
+        raise ValueError(
+            f"{json_path}: the MSA rows do not match the declared entity "
+            "sequences"
+        )
+    if not rows:
+        raise MissingMsaError(
+            f"{json_path}: no protein entity carries an MSA"
+        )
+
+    spans = None
+    if structure is not None and all(entity["ids"] for entity in entities):
+        id_spans = [
+            (chain_id, entity, copy)
+            for entity, id_list in enumerate(entity["ids"] for entity in entities)
+            for copy, chain_id in enumerate(id_list)
+        ]
+        order = order_copies_by_chain_ids(id_spans, get_chain_ids(structure))
+        if order is not None:
+            spans = [(lengths[entity], entity) for entity, _ in order]
+        else:
+            warnings.warn(
+                f"{json_path}: could not match every MSA entity copy to a "
+                "predicted chain by id; keeping the collapsed per-entity MSA "
+                "so the coverage plot stays unlinked instead of misaligned"
+            )
+    return rows, spans
+
+
+def _coverage_rows(entities, lengths, json_path):
+    """Assemble the collapsed coverage rows, one span per entity.
+
+    Paired blocks are row-aligned across entities; a block that is missing or
+    shallower than the deepest one pads as gaps, which is how the featuriser
+    reads a chain without a paired MSA. Unpaired rows follow their entity's
+    paired block, gaps across the other entities. The report splits entity
+    copies out of these rows after sorting, so no copy expansion happens
+    here. Returns the rows, [] when no entity carries an MSA at all, or None
+    when a row does not match its entity's declared sequence length.
+    """
+
+    def stripped(row):
+        return "".join(char for char in row if not char.islower())
+
+    paired_depths = [len(entity["paired"]) for entity in entities]
+    paired_depth = max(paired_depths) if paired_depths else 0
+
+    rows = []
+    for depth in range(paired_depth):
+        row = []
+        for entity, length in zip(entities, lengths):
+            if depth < len(entity["paired"]):
+                values = [AA_to_int.get(char.upper(), 20) for char in stripped(entity["paired"][depth])]
+            else:
+                values = [21] * length
+            if len(values) != length:
+                return None
+            row.extend(values)
+        rows.append(row)
+    if not rows:
+        # No entity carries a paired block: row 0 is still the full query.
+        rows.append([
+            AA_to_int.get(char.upper(), 20)
+            for entity in entities
+            for char in entity["sequence"]
+        ])
+    for entity_index, (entity, length) in enumerate(zip(entities, lengths)):
+        for unpaired_row in entity["unpaired"]:
+            segment = [AA_to_int.get(char.upper(), 20) for char in stripped(unpaired_row)]
+            if len(segment) != length:
+                return None
+            rows.append(
+                [21] * sum(lengths[:entity_index])
+                + segment
+                + [21] * sum(lengths[entity_index + 1:])
+            )
+    return rows
+
+
+def a3m_to_int(a3m_file, structure=None):
     """
     Convert an A3M MSA representation into an integer representation (0-21).
+
+    Complex a3m files written by ColabFold collapse every entity to one span
+    and carry the copy counts in a '#lengths\tcardinalities' header. The rows
+    stay collapsed (the true merged depth); when a predicted structure is
+    available the copy layout is matched against the structure's chains - by
+    chain id when the a3m is one the pipeline re-serialised from a named
+    input, otherwise by sequence - and returned as the display span order for
+    the report, which splits the copies out after sorting the rows by
+    identity. Any deviation from the expected layout returns the plain
+    collapsed conversion without a layout, which downstream viewers treat as
+    unlinked rather than misaligned.
+
+    Returns (rows, spans); spans is None outside the '#'-header case or when
+    the copies cannot be matched.
     """
     with open(a3m_file, "r") as f:
-        msa = f.read()
+        lines = f.read().splitlines()
 
-    # Convert each sequence in the MSA
+    # Convert each sequence in the MSA (the '#'-header line, if any, is
+    # skipped like any other non-FASTA first line).
     int_sequences = []
-    for idx, line in enumerate(msa.splitlines()):
+    for idx, line in enumerate(lines):
         if idx == 0 and not line.startswith(">"):  # If there's an additional header (non-FASTA) skip it. E.g ColabFold
             continue
 
@@ -61,44 +359,79 @@ def a3m_to_int(a3m_file):
             int_sequences.append(int_sequence)
 
     int_sequences_array = np.array(int_sequences, dtype=object)
-    return int_sequences_array
+
+    spans = None
+    card = parse_a3m_cardinality_header(lines[0] if lines else "")
+    if card is not None and structure is not None and len(int_sequences):
+        lengths, cards = card
+        if sum(lengths) == len(int_sequences[0]):
+            int_to_letter = {v: k for k, v in AA_to_int.items() if k != "."}
+            entity_sequences = [
+                "".join(int_to_letter.get(value, "X") for value in int_sequences[0][offset:offset + length])
+                for offset, length in zip(np.cumsum([0] + lengths[:-1]), lengths)
+            ]
+            order = order_copies_by_sequences(
+                entity_sequences, cards, read_structure_polymer_sequences(structure)
+            )
+            if order is not None:
+                spans = [(lengths[entity], entity) for entity, _ in order]
+            else:
+                warnings.warn(
+                    f"{a3m_file}: could not match every MSA entity copy to a "
+                    "predicted chain; keeping the collapsed MSA so the "
+                    "coverage plot stays unlinked instead of misaligned"
+                )
+    return int_sequences_array, spans
+
+def write_msa_tsv(name, rows, spans=None):
+    """Write the MSA TSV, with a '#spans' header describing the display layout.
+
+    The rows stay collapsed to one span per entity - the true merged MSA
+    depth - and the header carries the per-copy span layout (span lengths and
+    their entity indices, in display column order) that the report expands
+    after sorting the rows by identity, so every copy of a subunit inherits
+    the same sort position and identity colour. The header is only written
+    when the copy layout is verified against the predicted structure;
+    without it consumers see a plain matrix and the report leaves the
+    coverage unlinked.
+    """
+    with open(f"{name}_msa.tsv", "w") as out_f:
+        if spans is not None:
+            lengths = ",".join(str(length) for length, _ in spans)
+            entities = ",".join(str(entity) for _, entity in spans)
+            out_f.write(f"#spans\t{lengths}\t{entities}\n")
+        writer = csv.writer(out_f, delimiter="\t")
+        writer.writerows(format_msa_rows(rows))
 
 def format_msa_rows(msa_data):
-    return [[str(x) for x in val] for val in msa_data]
+    # A generator: copy-expanded matrices reach tens of millions of cells and
+    # materialising them all as strings would need several gigabytes.
+    for val in msa_data:
+        yield [str(x) for x in val]
 
 def format_pae_rows(pae_data):
     return [[f"{num:.4f}" for num in row] for row in pae_data]
 
-def format_iptm_rows(chain_pair_entries, chain_ids=None):
+def format_token_chain_rows(token_chain_ids, pae_data):
+    """Header rows describing the PAE token space, or [] when unavailable.
+
+    AF3-dialect outputs score one token per polymer residue but one token per
+    atom for ligands, so the matrix can cover more positions than the
+    structure has residues. The per-token chain ids let the report draw
+    correct chain boundaries (ligand chains included) and map tokens back
+    onto structure residues. Encoded as run-length pairs so the header stays
+    short even for wide matrices; consumers must verify that the run lengths
+    sum to the matrix size before trusting it.
     """
-    Format iPTM data into a list of rows for writing to a TSV file.
-    Each row contains: the chain-pair in uppercase, e.g. "A:B", "B:A", A:C", etc. and then the iPTM value formatted to 4 decimal places.
-    """
-    def idx_to_letter(idx):
-        """ Convert the index integer of the matrix to a letter representation that wraps to double representation, e.g. 0 -> A, 1 -> B, ..., 25 -> Z, 26 -> AA, 27 -> AB, etc.
-            This is somewhat compatible with how protein structure chain names are numbered by biochemists.
-            But we should move away from fixed-format PDB files -- we have nothing to lose but our chains."""
-        result = ""
-        while idx >= 0:
-            result = string.ascii_uppercase[idx % 26] + result
-            idx = idx // 26 - 1
-            if idx < 0:
-                break
-        return result
-
-    sorted_entries = sorted(chain_pair_entries.items(), key=lambda item: sort_model_label(item[0]))
-
-    if chain_ids:
-        #would be better with some model_id sorting
-        iptm_rows = [[""]+[f"{chain_ids[idx[0]]}:{chain_ids[idx[1]]}" for idx, val in sorted_entries[0][1]]]
-    else:
-        iptm_rows = [[""]+[f"{idx_to_letter(idx[0])}:{idx_to_letter(idx[1])}" for idx, val in sorted_entries[0][1]]]
-
-    for model_idx, chain_pair_entries_values in sorted_entries:
-        iptm_rows.append([model_idx]+[f"{val:.4f}" for idx, val in chain_pair_entries_values])
-
-    return [list(row) for row in zip(*iptm_rows)]
-
+    if not isinstance(token_chain_ids, list) or len(token_chain_ids) != len(pae_data):
+        return []
+    runs = []
+    for chain_id in token_chain_ids:
+        if runs and runs[-1][0] == chain_id:
+            runs[-1][1] += 1
+        else:
+            runs.append([str(chain_id), 1])
+    return [["# token_chains", json.dumps(runs)]]
 
 def format_pair_score_rows(pair_score_entries, pair_labels=None):
     if pair_labels is None:
@@ -110,20 +443,6 @@ def format_pair_score_rows(pair_score_entries, pair_labels=None):
         rows.append([model_idx] + [f"{score_map[label]:.4f}" if label in score_map else "n/a" for label in pair_labels])
 
     return [list(row) for row in zip(*rows)]
-
-
-def chain_iptm_matrix_to_pairs(iptm_matrix):
-    """
-    Convert a chain-wise iPTM matrix to pair values by taking off-diagonal elements.
-    """
-    # From AlphaFold3 output docs:
-    # 'chain_pair_iptm': An [num_chains, num_chains] array.
-    # Off-diagonal element (i, j) of the array contains the ipTM restricted to tokens from chains i and j.
-    # Diagonal element (i, i) contains the pTM restricted to chain i.
-    return [(idx, val) for idx, val in np.ndenumerate(iptm_matrix) if idx[0] != idx[1]]
-
-def chainwise_iptm_matrix_to_ptms(iptm_matrix):
-    return [(idx, val) for idx, val in np.ndenumerate(iptm_matrix) if idx[0] == idx[1]]
 
 def write_tsv(file_path, rows):
     with open(file_path, 'w') as out_f:
@@ -152,7 +471,6 @@ def infer_model_rank(file_path):
 
     return None
 
-
 def sort_paths_by_rank(paths):
     def sort_key(path):
         rank = infer_model_rank(path)
@@ -163,105 +481,37 @@ def sort_paths_by_rank(paths):
 
     return sorted(paths, key=sort_key)
 
+def colabfold_chainwise_rows(data):
+    """Read the chainwise metrics surfaced in a colabfold scores JSON.
 
-def build_struct_map(struct_files):
-    struct_map = {}
-    for idx, struct_file in enumerate(sort_paths_by_rank(struct_files)):
-        rank = infer_model_rank(struct_file)
-        if rank is None:
-            warnings.warn(f"Unable to infer model rank from path: {struct_file}; falling back to index {idx}")
-        struct_map[rank if rank is not None else idx] = struct_file
-    return struct_map
-
-
-def resolve_struct_for_model(struct_map, model_id):
-    if model_id in struct_map:
-        return struct_map[model_id]
-    try:
-        numeric_model_id = int(model_id)
-    except (TypeError, ValueError):
-        return None
-    return struct_map.get(numeric_model_id)
-
-
-def parse_ipsae_text_report(report_path):
-    pair_iptm_scores = []
-    pair_ipsae_scores = []
-    max_iptm = None
-    max_ipsae = None
-
-    with open(report_path) as handle:
-        for line in handle:
-            fields = line.split()
-            if len(fields) < 10 or fields[4] != "max":
-                continue
-
-            pair_label = f"{fields[0]}:{fields[1]}"
-            ipsae_score = float(fields[5])
-            iptm_score = float(fields[9])
-
-            pair_iptm_scores.append((pair_label, iptm_score))
-            pair_ipsae_scores.append((pair_label, ipsae_score))
-            max_iptm = iptm_score if max_iptm is None else max(max_iptm, iptm_score)
-            max_ipsae = ipsae_score if max_ipsae is None else max(max_ipsae, ipsae_score)
-
-    if max_iptm is None or max_ipsae is None:
-        return None
-
-    return round(max_iptm, 3), pair_iptm_scores, round(max_ipsae, 3), pair_ipsae_scores
-
-
-def derive_interface_scores(pae_matrix, struct_file, source_label):
-    try:
-        if len(get_chain_ids(struct_file)) < 2:
-            print(f"Skipping derived interface scores for {source_label}: fewer than 2 chains in {struct_file}")
-            return None
-    except Exception as e:
-        print(f"Skipping derived interface scores for {source_label}: failed to inspect chains in {struct_file}: {e}")
-        return None
-
-    try:
-        with tempfile.TemporaryDirectory(prefix="ipsae_") as temp_dir:
-            struct_basename = os.path.basename(struct_file)
-            staged_struct = os.path.join(temp_dir, struct_basename)
-            pae_json = os.path.join(temp_dir, "pae.json")
-
-            try:
-                os.symlink(os.path.abspath(struct_file), staged_struct)
-            except OSError:
-                with open(struct_file, "rb") as src, open(staged_struct, "wb") as dst:
-                    dst.write(src.read())
-
-            with open(pae_json, "w") as handle:
-                json.dump({"pae": np.asarray(pae_matrix).tolist()}, handle)
-
-            subprocess.run(
-                [
-                    sys.executable,
-                    os.path.join(os.path.dirname(__file__), "ipsae.py"),
-                    pae_json,
-                    staged_struct,
-                    "10",
-                    "15",
-                ],
-                check=True,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.PIPE,
-                text=True,
-            )
-
-            report_path = os.path.join(
-                temp_dir,
-                f"{os.path.splitext(struct_basename)[0]}_10_15.txt",
-            )
-            return parse_ipsae_text_report(report_path)
-    except subprocess.CalledProcessError as e:
-        stderr = e.stderr.strip() if e.stderr else "no stderr"
-        print(f"Skipping derived interface scores for {source_label}: ipsae.py failed for {struct_file}: {stderr}")
-        return None
-    except (OSError, ValueError, json.JSONDecodeError) as e:
-        print(f"Skipping derived interface scores for {source_label}: {e}")
-        return None
+    The chain-pair metrics come from the scores JSON: the AF3-family
+    backends write their confidence head's chain_pair_iptm values and
+    per-chain pTM (via the colabfold_batch_af3_chainwise.py wrapper), the
+    AlphaFold2 backends write the --calc-extra-ptm pairwise metrics. Both
+    report one entry per unordered pair: the on-diagonal (A:A) rows are
+    the per-chain pTM and the off-diagonal (A:B) rows the pairwise
+    interface ipTM. Returns an empty list for monomer models, which have
+    no interface pairs.
+    """
+    entries = []
+    per_chain_ptm = data.get("per_chain_ptm") or {}
+    for chain_id, value in per_chain_ptm.items():
+        try:
+            entries.append((f"{chain_id}:{chain_id}", float(value)))
+        except (TypeError, ValueError):
+            continue
+    for pair_label, value in (data.get("pairwise_iptm") or {}).items():
+        chains = pair_label.split("-")
+        if len(chains) != 2:
+            continue
+        try:
+            entries.append((f"{chains[0]}:{chains[1]}", float(value)))
+        except (TypeError, ValueError):
+            continue
+    # No off-diagonal pairs means a monomer: nothing beyond the global
+    # scores is worth emitting.
+    has_pairs = any(label.split(":")[0] != label.split(":")[1] for label, _ in entries)
+    return entries if has_pairs else []
 
 def _scores_json_is_structure_only(scores_files):
     if not scores_files:
@@ -295,11 +545,9 @@ def _scores_json_is_structure_only(scores_files):
                 return False
     return True
 
-
 def _model_type_from_scores_path(scores_path):
     match = re.search(r"_scores_rank_\d+_(.+)_seed_\d+_sample_\d+\.json$", os.path.basename(scores_path))
     return match.group(1) if match and match.group(1) else "unknown"
-
 
 def extract_structs_plddt_to_tsv(name, structures, scores_files=None):
     """
@@ -333,365 +581,75 @@ def extract_structs_plddt_to_tsv(name, structures, scores_files=None):
         plddt_rows.extend([list(row) for row in zip(res_id_col, *plddt_cols)])  # Combine lists column-wise to make rows
     write_tsv(f"{name}_plddt.tsv", plddt_rows)
 
-def read_pkl(name, pkl_files, struct_files=None):
+def read_paired_a3m(name, a3m_file, structure=None):
+    msa_rows, spans = a3m_to_int(a3m_file, structure=structure)
+    write_msa_tsv(name, msa_rows, spans=spans)
+
+def entity_map_from_af3_json(json_path, structure=None):
+    """Chain groups per entity from an AlphaFold3-format JSON.
+
+    Every entity kind (protein, ligand, RNA, DNA) carries an 'id' or an id
+    list, with one entry per copy of the entity - the grouping the report's
+    entity colouring needs, which the predicted structure alone cannot
+    provide (it has no notion of which chains are copies). Returns
+    [{'label': 'A+C', 'chains': ['A', 'C']}, ...] in input order, each
+    entity's chains listed in the predicted structure's chain order so the
+    labels read in the order the viewer shows them.
     """
-    Adapted from the Galaxy AlphaFold tool (https://github.com/usegalaxy-au/tools-au/blob/de94df520c8dc7b8652aedb92e90f6ebb312f95f/tools/alphafold/scripts/outputs.py), originally authored by @neoformit and @graceahall and funded by Australian Biocommons and QCIF Australia.
-    """
-    ptm_data = {}
-    iptm_data = {}
-    ipsae_data = {}
-    chainwise_iptm = {}
-    chainwise_ipsae = {}
-    struct_map = build_struct_map(struct_files) if struct_files else {}
-    for pkl_file in pkl_files:
-        print(f"Processing {pkl_file}")
-        data = pickle.load(open(pkl_file, "rb"))
-
-        # Process MSA data
-        if pkl_file.endswith("final_features.pkl"):
-            write_tsv(f"{name}_msa.tsv", format_msa_rows(data["feat"]["msa"]))
-        elif pkl_file.endswith("features.pkl"): # AlphaFold2.3
-            try:
-                N = data["num_alignments"][0] #monomer
-            except (IndexError, KeyError, TypeError):
-                N = data["num_alignments"] #multimer
-            write_tsv(f"{name}_msa.tsv", format_msa_rows(data["msa"][:N]))
-        else:
-            model_info = os.path.basename(pkl_file).replace("result_", "").replace(".pkl", "")
-            #TODO: Make this explicit input
-            with open(os.path.join(os.path.dirname(pkl_file),"ranking_debug.json")) as f:
-                ranking_data = json.load(f)['order']
-            model_id = ranking_data.index(model_info)
-            if 'predicted_aligned_error' not in data.keys():
-                print(f"No PAE output in {pkl_file}, it was likely a monomer calculation")
-            else:
-                write_tsv(f"{name}_{model_id}_pae.tsv", format_pae_rows(data["predicted_aligned_error"]))
-
-            if 'ptm' not in data.keys():
-                print(f"No pTM/iPTM output in {pkl_file}, it was likely a monomer calculation")
-            else:
-                ptm_data[model_id] = f"{np.round(data['ptm'],3)}\n"
-
-            if 'iptm' in data:
-                iptm_data[model_id] = f"{np.round(data['iptm'],3)}\n"
-
-            struct_file = resolve_struct_for_model(struct_map, model_id)
-            if 'predicted_aligned_error' in data.keys() and struct_file:
-                derived_scores = derive_interface_scores(np.array(data['predicted_aligned_error']), struct_file, pkl_file)
-                if derived_scores:
-                    max_iptm, pair_iptm_scores, max_ipsae, pair_scores = derived_scores
-                    if pair_iptm_scores:
-                        chainwise_iptm[model_id] = pair_iptm_scores
-                    if model_id not in iptm_data and max_iptm > 0:
-                        iptm_data[model_id] = f"{max_iptm:.3f}\n"
-                    ipsae_data[model_id] = f"{max_ipsae:.3f}\n"
-                    if pair_scores:
-                        chainwise_ipsae[model_id] = pair_scores
-    if ptm_data:
-        ptm_rows = sorted([[k, v.strip()] for k, v in ptm_data.items()], key=lambda x: x[0])
-        write_tsv(f"{name}_ptm.tsv", ptm_rows)
-
-    if iptm_data:
-        iptm_rows = sorted([[k, v.strip()] for k, v in iptm_data.items()], key=lambda x: x[0])
-        write_tsv(f"{name}_iptm.tsv", iptm_rows)
-
-    if chainwise_iptm:
-        write_tsv(f"{name}_chainwise_iptm.tsv", format_pair_score_rows(chainwise_iptm))
-
-    if ipsae_data:
-        ipsae_rows = sorted([[k, v.strip()] for k, v in ipsae_data.items()], key=lambda x: x[0])
-        write_tsv(f"{name}_ipsae.tsv", ipsae_rows)
-
-    if chainwise_ipsae:
-        write_tsv(f"{name}_chainwise_ipsae.tsv", format_pair_score_rows(chainwise_ipsae))
-
-def read_paired_a3m(name, a3m_file):
-    msa_rows = a3m_to_int(a3m_file)
-    write_tsv(f"{name}_msa.tsv", format_msa_rows(msa_rows))
-
-def read_a3m(name, a3m_files):
-    msa_rows = {}
-    for a3m_file in a3m_files: #Should already be alphabetical by chain
-        msa_rows[a3m_file] = a3m_to_int(a3m_file)
-
-    final_rows = []
-    temp_row = []
-    for a3m_file in a3m_files:
-        temp_row.extend(msa_rows[a3m_file][0])
-    final_rows.append(temp_row)
-
-    msa_widths = [len(msa_rows[chain][0]) for chain in a3m_files]
-    msa_heights = [len(msa_rows[chain]) for chain in a3m_files]
-
-    cum_total_rows = np.cumsum(msa_heights)
-    for row_idx in range(cum_total_rows[-1]):
-        temp_row = []
-
-        for i, chain in enumerate(a3m_files):
-            msa = msa_rows[chain]
-            width = msa_widths[i]
-            if i == 0:
-                minrow = 0
-            else:
-                minrow = cum_total_rows[i-1]
-            maxrow = cum_total_rows[i]
-
-            if minrow <= row_idx < maxrow:
-                msa_row_idx = row_idx - minrow
-                temp_row.extend(msa[msa_row_idx])
-            else:
-                temp_row.extend(["21"] * width) #gap
-        final_rows.append(temp_row)
-
-    write_tsv(f"{name}_msa.tsv", format_msa_rows(final_rows))
-
-def read_npz(name, npz_files, struct_files=None):
-    ipsae_rows = []
-    chainwise_ipsae = {}
-    struct_map = build_struct_map(struct_files) if struct_files else {}
-    for idx, npz_file in enumerate(npz_files):
-        data = np.load(npz_file)
-        #Boltz PAE files if --write_full_pae is used
-        if npz_file.split('/')[-1].startswith('pae') and npz_file.endswith('.npz'):
-            model_id = os.path.basename(npz_file).split('_model_')[-1].split('.npz')[0]
-            write_tsv(f"{name}_{model_id}_pae.tsv", format_pae_rows(data["pae"]))
-            struct_file = resolve_struct_for_model(struct_map, model_id)
-            if struct_file:
-                derived_scores = derive_interface_scores(np.array(data["pae"]), struct_file, npz_file)
-                if derived_scores:
-                    _, _, max_ipsae, pair_scores = derived_scores
-                    ipsae_rows.append((f"{model_id}", f"{max_ipsae:.3f}"))
-                    if pair_scores:
-                        chainwise_ipsae[int(model_id)] = pair_scores
-    if len(ipsae_rows) > 0:
-        write_tsv(f"{name}_ipsae.tsv", sorted(ipsae_rows, key=lambda x: int(x[0])))
-    if len(chainwise_ipsae) > 0:
-        write_tsv(f"{name}_chainwise_ipsae.tsv", format_pair_score_rows(dict(sorted(chainwise_ipsae.items(), key=lambda x: x[0]))))
-
-# Boltz MSA processing
-def read_csv(name, csv_files):
-    if not os.path.isfile(csv_files[0]):
-        return  # TODO: Fix temporary workaround
-
-    def _csv_msa_idx(csv_path):
-        base = os.path.basename(csv_path)
-        return base.rsplit("_", 1)[-1].replace(".csv", "")
-
-    msa_rows = {}
-    unpaired_msa_rows = {}
-    for csv_file in sorted(csv_files, key=lambda x: int(_csv_msa_idx(x))):
-        msa_lines = []
-        unpaired_msa_lines = []
-        with open(csv_file) as f:
-            f.readline()
-            for line in f:
-                if line.split(',')[0] == '-1' and len(csv_files)>1: #Server MSA appears as un-paired
-                    unpaired_msa_lines.append(''.join(c for c in line.strip('\n').split(',')[1] if not c.islower()))
-                else:
-                    msa_lines.append(''.join(c for c in line.strip('\n').split(',')[1] if not c.islower()))
-        idx = _csv_msa_idx(csv_file)
-        msa_rows[idx] = [[str(AA_to_int.get(residue, 20)) for residue in line] for line in msa_lines]
-        unpaired_msa_rows[idx] = [[str(AA_to_int.get(residue, 20)) for residue in line] for line in unpaired_msa_lines]
-
-    # Get Chain to MSA mapping (ie non-redundant for homomers)
-    # TODO: Make this explicit input
-    with open(f'boltz_results_{name}/processed/manifest.json') as f:
-        manifest = json.load(f)
-
-    chain_msa_ids = [chain["msa_id"].split("_")[-1] for chain in manifest["records"][0]["chains"] if chain["msa_id"] != -1]
-    available_chain_ids = [idx for idx in chain_msa_ids if idx in msa_rows]
-    if not available_chain_ids:
-        return
-
-    final_rows = []
-    # Paired
-    paired_row_count = min(len(msa_rows[idx]) for idx in available_chain_ids)
-    for i in range(paired_row_count): # conservatively use common paired depth across chains
-        temp_row = []
-        #This needs to be fixed if inference is batched in future.
-        for chain in manifest["records"][0]["chains"]:
-            if chain["msa_id"] != -1:
-                j = chain["msa_id"].split("_")[-1]
-                if j in msa_rows:
-                    temp_row.extend(msa_rows[j][i])
-        final_rows.append(temp_row)
-
-    # Un-paired
-    msa_chain_ids = available_chain_ids
-    msa_widths = {idx: len(msa_rows[idx][0]) if len(msa_rows[idx]) > 0 else 0 for idx in msa_chain_ids}
-    msa_heights = [len(unpaired_msa_rows[idx]) for idx in msa_chain_ids]
-
-    cum_total_rows = np.cumsum(msa_heights)
-
-    total_unpaired_rows = int(cum_total_rows[-1]) if len(cum_total_rows) > 0 else 0
-    for row_idx in range(total_unpaired_rows):
-        temp_row = []
-
-        for i, idx in enumerate(msa_chain_ids):
-            msa = unpaired_msa_rows[idx]
-            width = msa_widths[idx]
-            if i == 0:
-                minrow = 0
-            else:
-                minrow = cum_total_rows[i-1]
-            maxrow = cum_total_rows[i]
-
-            if minrow <= row_idx < maxrow:
-                msa_row_idx = row_idx - minrow
-                temp_row.extend(msa[msa_row_idx])
-            else:
-                temp_row.extend(["21"] * width) #gap
-        final_rows.append(temp_row)
-
-    write_tsv(f"{name}_msa.tsv", final_rows)
-
-def read_json(name, json_files, struct_files=None):
-    ptm_data = {}
-    iptm_data = {}
-    ipsae_data = {}
-    chainwise_iptm = {}
-    chainwise_ipsae = {}
-    chain_pair_iptm_data = {} # For iPTM data to be converted into formatted pairs with non-self elements
-    chain_pair_entries = {}
-    chainwise_ptms = {}
-    chain_ids = []
-    struct_map = build_struct_map(struct_files) if struct_files else {}
-
-    for idx, json_file in enumerate(json_files):
-        with open(json_file, 'r') as f:
-            data = json.load(f)
-            if json_file.endswith("_data.json"): #AF3 output with MSA info
-                # Can't just used format_msa_rows since there's FASTA headers in the json content
-                unpaired_msa_rows = []
-                for chain in data['sequences']:
-                    unpaired_MSA = chain['protein']['unpairedMsa']
-                    unpaired_msa_lines = [''.join(c for c in line if not c.islower()) for line in unpaired_MSA.split("\n") if line.strip() and not line.startswith(">")]
-                    unpaired_msa_rows.append([[str(AA_to_int.get(residue, 20)) for residue in line] for line in unpaired_msa_lines])
-
-                chains = len(data['sequences'])
-                final_rows = []
-                # Exclude the paired block for now; use the unpaired MSA only.
-                msa_widths = [len(unpaired_msa_rows[chain][0]) if unpaired_msa_rows[chain] else 0 for chain in range(chains)]
-                msa_heights = [len(unpaired_msa_rows[chain]) for chain in range(chains)]
-
-                cum_total_rows = np.cumsum(msa_heights)
-
-                for row_idx in range(cum_total_rows[-1]):
-                    temp_row = []
-
-                    for i in range(chains):
-                        msa = unpaired_msa_rows[i]
-                        width = msa_widths[i]
-                        if i == 0:
-                            minrow = 0
-                        else:
-                            minrow = cum_total_rows[i-1]
-                        maxrow = cum_total_rows[i]
-                        if minrow <= row_idx < maxrow:
-                            msa_row_idx = row_idx - minrow
-                            temp_row.extend(msa[msa_row_idx])
-                        else:
-                            temp_row.extend(["21"] * width) #gap
-                    final_rows.append(temp_row)
-                write_tsv(f"{name}_msa.tsv", final_rows)
-                continue  # _data.json contains only MSA; no PAE or score fields to process
-
-            # TODO: I think I need to capture model_id and inference_id  -- MUST FIX since this is so fragile and will be different for different programs.
-            #if '_alphafold2_ptm_model_' in json_file: # ColabFold, multimer or monomer
-            ## Might want to cut more if I just want ${meta.id}_[metric].tsv
-            #    model_id = os.path.basename(json_file)
-            #    print(model_id)
-            if 'predictions' in json_file: # Boltz-1 confidences in predictions/[protein]/confidence_[protein]_model_*.json
-            # TODO: haven't tested this for multiple models with --diffusion_samples
-                model_id = os.path.basename(json_file).split('_model_')[-1].split('.json')[0]
-            #TODO: Fix this for AF3 - the top-ranked files are in the top-level directory
-            if 'confidences' in json_file: #Prevent crash when model_id is not defined
-                #model_id = os.path.basename(json_file).split('confidences_')[-1].split('.json')[0]
-                model_id = 0
-
-            if "pae" not in data.keys():
-                print(f"No PAE output in {json_file}, it was likely a monomer calculation")
-            else:
-                write_tsv(f"{name}_{model_id}_pae.tsv", format_pae_rows(data["pae"]))
-
-            if 'ptm' not in data.keys():
-                print(f"No pTM/iPTM output in {json_file}, it was likely a monomer calculation")
-                #This message should change - currently called on boltz files not expected to contain ptm
-            else:
-                ptm_data[model_id] = f"{np.round(data['ptm'],3)}\n"
-
-            if 'iptm' not in data.keys():
-                print(f"No pTM/iPTM output in {json_file}, it was likely a monomer calculation")
-            else:
-                if data['iptm']: #ie not null
-                    iptm_data[model_id] = f"{np.round(data['iptm'],3)}\n"
-
-            struct_file = resolve_struct_for_model(struct_map, model_id)
-            if "pae" in data.keys() and struct_file:
-                derived_scores = derive_interface_scores(np.array(data['pae']), struct_file, json_file)
-                if derived_scores:
-                    max_iptm, pair_iptm_scores, max_ipsae, pair_scores = derived_scores
-                    if pair_iptm_scores and model_id not in chain_pair_entries:
-                        chainwise_iptm[model_id] = pair_iptm_scores
-                    if model_id not in iptm_data and max_iptm > 0:
-                        iptm_data[model_id] = f"{max_iptm:.3f}\n"
-                    ipsae_data[model_id] = f"{max_ipsae:.3f}\n"
-                    if pair_scores:
-                        chainwise_ipsae[model_id] = pair_scores
-
-            if 'chain_pair_iptm' not in data.keys() and 'pair_chains_iptm' not in data.keys():
-                print(f"No chain-wise iPTM output in {json_file}, it was likely a monomer calculation")
-            else:
-                if 'chain_pair_iptm' in data.keys():
-                    chain_pair_iptm_data = data['chain_pair_iptm']
-                    chain_iptm_matrix = np.array(chain_pair_iptm_data)
-                elif 'pair_chains_iptm' in data.keys(): #Boltz key
-                    chain_pair_iptm_data = data['pair_chains_iptm']
-                    # casting to int works for sorting boltz - need to carefully check other modes
-                    chain_iptm_matrix = np.array([[chain_pair_iptm_data[row][col] for col in sorted(chain_pair_iptm_data[row], key=int)] for row in sorted(chain_pair_iptm_data, key=int)])
-                    basename = os.path.basename(json_file)
-                    dirname = os.path.dirname(json_file)
-                    pdb_name = ".".join(basename[11:].split('.')[:-1])+'.pdb' #TODO: Fix magic number
-                    if not os.path.isfile(pdb_name):
-                        pdb_name = ".".join(basename[11:].split('.')[:-1])+'.cif'
-                    chain_ids = get_chain_ids(os.path.join(dirname,pdb_name))
-                else:
-                    raise ValueError("No chain-wise iPTM data found in the JSON file.")
-
-                chain_pair_entries[model_id] = chain_iptm_matrix_to_pairs(chain_iptm_matrix)
-                chainwise_ptms[model_id] = chainwise_iptm_matrix_to_ptms(chain_iptm_matrix)
-
-    if chainwise_ptms:
-        write_tsv(f"{name}_chainwise_ptm.tsv", format_iptm_rows(chainwise_ptms, chain_ids=chain_ids))
-
-    if chain_pair_entries:
-        write_tsv(f"{name}_chainwise_iptm.tsv", format_iptm_rows(chain_pair_entries, chain_ids=chain_ids))
-    elif chainwise_iptm:
-        write_tsv(f"{name}_chainwise_iptm.tsv", format_pair_score_rows(chainwise_iptm))
-
-    if ptm_data:
-        ptm_rows = [[k, v.strip()] for k, v in sorted(ptm_data.items(), key=lambda x: x[0])]
-        write_tsv(f"{name}_ptm.tsv", ptm_rows)
-
-    if iptm_data:
-        iptm_rows = [[k, v.strip()] for k, v in sorted(iptm_data.items(), key=lambda x: x[0])]
-        write_tsv(f"{name}_iptm.tsv", iptm_rows)
-
-    if ipsae_data:
-        ipsae_rows = [[k, v.strip()] for k, v in sorted(ipsae_data.items(), key=lambda x: x[0])]
-        write_tsv(f"{name}_ipsae.tsv", ipsae_rows)
-
-    if chainwise_ipsae:
-        write_tsv(f"{name}_chainwise_ipsae.tsv", format_pair_score_rows(chainwise_ipsae))
+    with open(json_path, encoding="utf-8") as handle:
+        document = json.load(handle)
+    if isinstance(document, list):
+        if len(document) != 1:
+            raise ValueError(
+                "ColabFold2 requires one AlphaFold3 job per samplesheet row; "
+                f"the JSON contains {len(document)} jobs"
+            )
+        document = document[0]
+    entities = []
+    for entity in document.get("sequences", []):
+        if not isinstance(entity, dict):
+            continue
+        payload = next((v for v in entity.values() if isinstance(v, dict)), None)
+        if payload is None:
+            continue
+        ids = payload.get("id")
+        id_list = list(ids) if isinstance(ids, list) else ([ids] if ids else [])
+        if id_list:
+            entities.append(id_list)
+    if not entities:
+        return []
+    if structure is not None:
+        chain_order = {chain_id: ix for ix, chain_id in enumerate(get_chain_ids(structure))}
+        entities = [
+            sorted(id_list, key=lambda cid: chain_order.get(cid, len(chain_order)))
+            for id_list in entities
+        ]
+    return [{"label": "+".join(id_list), "chains": list(id_list)} for id_list in entities]
 
 
-def read_colabfold_metrics(name, colabfold_metrics_files, struct_files=None):
+def read_af3_msa_json(name, json_path, structure=None):
+    # The entity map is written before the coverage: it only needs the ids,
+    # and must survive the no-MSA exits so language-model variants keep their
+    # entity colouring too.
+    entity_map = entity_map_from_af3_json(json_path, structure=structure)
+    with open(f"{name}_entities.json", "w") as handle:
+        json.dump({"entities": entity_map}, handle)
+    try:
+        msa_rows, spans = af3_msa_json_to_int(json_path, structure=structure)
+    except MissingMsaError:
+        # The module contract: exit 2 leaves an empty MSA TSV behind, which
+        # downstream treats the same as a missing MSA.
+        sys.exit(2)
+    except NonProteinOnlyError:
+        sys.exit(3)
+    write_msa_tsv(name, msa_rows, spans=spans)
+
+def read_colabfold_metrics(name, colabfold_metrics_files):
     ptm_rows = []
     iptm_rows = []
     ipsae_rows = []
-    chainwise_iptm = {}
+    chainwise = {}
     chainwise_ipsae = {}
-    struct_map = build_struct_map(struct_files) if struct_files else {}
     for fn in colabfold_metrics_files:
         with open(fn) as f:
             data = json.load(f)
@@ -699,63 +657,67 @@ def read_colabfold_metrics(name, colabfold_metrics_files, struct_files=None):
         if rank_id is None:
             raise ValueError(f"Unable to infer ColabFold rank from metrics filename: {fn}")
         if "pae" in data:
-            write_tsv(f"{name}_{rank_id}_pae.tsv", format_pae_rows(data["pae"]))
+            pae_rows = format_pae_rows(data["pae"])
+            token_rows = format_token_chain_rows(data.get("token_chain_ids"), data["pae"])
+            write_tsv(f"{name}_{rank_id}_pae.tsv", token_rows + pae_rows)
         if "ptm" in data:
             ptm_rows.append((f"{rank_id}", data["ptm"]))
         if "iptm" in data:
             iptm_rows.append((f"{rank_id}", data["iptm"]))
-        struct_file = resolve_struct_for_model(struct_map, rank_id)
-        if "pae" in data and struct_file:
-            derived_scores = derive_interface_scores(np.array(data['pae']), struct_file, fn)
-            if derived_scores:
-                max_iptm, pair_iptm_scores, max_ipsae, pair_scores = derived_scores
-                if pair_iptm_scores:
-                    chainwise_iptm[rank_id] = pair_iptm_scores
-                if not any(row[0] == f"{rank_id}" for row in iptm_rows) and max_iptm > 0:
-                    iptm_rows.append((f"{rank_id}", f"{max_iptm:.3f}"))
-                ipsae_rows.append((f"{rank_id}", f"{max_ipsae:.3f}"))
-                if pair_scores:
-                    chainwise_ipsae[rank_id] = pair_scores
+        # Global ipSAE: colabfold's native per-chain-pair ipSAE dict from
+        # get_interface_scores (the AlphaFold2 backends run it natively;
+        # the AF3-family backends get it via
+        # colabfold_batch_af3_chainwise.py).
+        interface_ipsae = data.get("ipsae")
+        if isinstance(interface_ipsae, dict) and interface_ipsae:
+            ipsae_rows.append((f"{rank_id}", f"{max(interface_ipsae.values()):.3f}"))
+            # The native per-chain-pair ipSAE dict is asymmetric (the
+            # alignment runs from each chain against the other), so both
+            # orientations are kept in the full matrix.
+            chainwise_ipsae[rank_id] = [
+                (f"{label.replace('-', ':')}", value) for label, value in interface_ipsae.items()
+            ]
+        chainwise_entries = colabfold_chainwise_rows(data)
+        if chainwise_entries:
+            chainwise[rank_id] = chainwise_entries
     if len(ptm_rows)>0:
         write_tsv(f"{name}_ptm.tsv", sorted(ptm_rows, key = lambda x: x[0]))
     if len(iptm_rows)>0:
         write_tsv(f"{name}_iptm.tsv", sorted(iptm_rows, key = lambda x: x[0]))
-    if len(chainwise_iptm)>0:
-        write_tsv(f"{name}_chainwise_iptm.tsv", format_pair_score_rows(dict(sorted(chainwise_iptm.items(), key=lambda x: x[0]))))
     if len(ipsae_rows)>0:
         write_tsv(f"{name}_ipsae.tsv", sorted(ipsae_rows, key = lambda x: x[0]))
+    if len(chainwise)>0:
+        write_tsv(f"{name}_chainwise.tsv", format_pair_score_rows(dict(sorted(chainwise.items(), key=lambda x: x[0]))))
     if len(chainwise_ipsae)>0:
         write_tsv(f"{name}_chainwise_ipsae.tsv", format_pair_score_rows(dict(sorted(chainwise_ipsae.items(), key=lambda x: x[0]))))
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("--pkls", dest="pkls", required=False, nargs="+") # For reading AlphaFold2 MSA formats
-    parser.add_argument("--npzs", dest="npzs", required=False, nargs="+") # For reading the Boltz-1 PAE formats. TODO: Boltz-1 MSA not implemented (go straight to .a3m file), implement
-    parser.add_argument("--a3ms", dest="a3ms", required=False, nargs="+")
     parser.add_argument("--paired_a3m", dest="paired_a3m", required=False) # For reading the ColabFold MSA format
-    parser.add_argument("--csvs", dest="csvs", required=False, nargs="+") # For reading boltz csvs
-    parser.add_argument("--jsons", dest="jsons", required=False, nargs="+") # For reading AlphaFold3 MSA and PAE
+    parser.add_argument(
+        "--af3_msa_json", dest="af3_msa_json", required=False,
+        help="AlphaFold3-format merged MSA JSON; expands entity copies and "
+             "orders the MSA columns by chain id against --structure",
+    )
+    parser.add_argument(
+        "--structure", dest="structure", required=False,
+        help="Top-ranked predicted structure; orders the expanded MSA columns "
+             "into the structure's polymer-chain order so the report's MSA "
+             "coverage aligns with the PAE tokens",
+    )
     parser.add_argument("--colabfold_metrics_files", required=False, nargs="+")
     parser.add_argument("--structs", dest="structs", required=False, nargs="+")
     parser.add_argument("--name", default="untitled", dest="name") # might need a --name $meta.id
     args = parser.parse_args()
 
-    if args.pkls:
-        read_pkl(args.name, args.pkls, args.structs)
-    if args.a3ms:
-        read_a3m(args.name, args.a3ms)
-    if args.paired_a3m:
-        read_paired_a3m(args.name, args.paired_a3m)
-    if args.csvs:
-        read_csv(args.name, args.csvs)
-    if args.npzs:
-        read_npz(args.name, args.npzs, args.structs)
-    if args.jsons:
-        read_json(args.name, args.jsons, args.structs)
+    if args.af3_msa_json:
+        read_af3_msa_json(args.name, args.af3_msa_json, structure=args.structure)
+    elif args.paired_a3m:
+        read_paired_a3m(args.name, args.paired_a3m, structure=args.structure)
     if args.structs:
         extract_structs_plddt_to_tsv(args.name, args.structs, args.colabfold_metrics_files)
     if args.colabfold_metrics_files:
-        read_colabfold_metrics(args.name, args.colabfold_metrics_files, args.structs)
+        read_colabfold_metrics(args.name, args.colabfold_metrics_files)
 
 if __name__ == "__main__":
     main()

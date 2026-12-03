@@ -38,14 +38,17 @@ from Bio.PDB.Polypeptide import protein_letters_3to1 as _aa3to1
 # Version is absent — it is resolved at runtime from collected Nextflow version
 # metadata so it reflects the actual container/tool version that ran.
 _SOFTWARE_INFO = {
-    'alphafold2':           ('AlphaFold2',            'https://github.com/google-deepmind/alphafold',         'protein structure prediction'),
-    'alphafold3':           ('AlphaFold3',            'https://github.com/google-deepmind/alphafold3',        'protein structure prediction'),
-    'boltz':                ('Boltz',                 'https://github.com/jwohlwend/boltz',                   'protein structure prediction'),
-    'colabfold':            ('ColabFold',             'https://github.com/sokrypton/ColabFold',               'protein structure prediction'),
-    'esmfold':              ('ESMFold',               'https://github.com/facebookresearch/esm',              'protein structure prediction'),
-    'helixfold3':           ('HelixFold3',            'https://github.com/PaddlePaddle/PaddleHelix',          'protein structure prediction'),
-    'rosettafold2na':       ('RoseTTAFold2NA',        'https://github.com/uw-ipd/RoseTTAFold2NA',             'protein structure prediction'),
-    'rosettafold_all_atom': ('RoseTTAFold-All-Atom',  'https://github.com/baker-laboratory/RoseTTAFold-All-Atom', 'protein structure prediction'),
+    'alphafold2':    ('AlphaFold2',    'https://github.com/google-deepmind/alphafold',    'protein structure prediction'),
+    'alphafold3':    ('AlphaFold3',    'https://github.com/google-deepmind/alphafold3',   'protein structure prediction'),
+    'boltz2':        ('Boltz2',        'https://github.com/jwohlwend/boltz',              'protein structure prediction'),
+    'chai1':         ('Chai-1',        'https://github.com/chaidiscovery/chai-lab',       'protein structure prediction'),
+    'esmfold2':      ('ESMFold2',      'unknown',                                         'protein structure prediction'),
+    'intellifold2':  ('IntelliFold2',  'unknown',                                         'protein structure prediction'),
+    'openbind0':     ('OpenBind',      'unknown',                                         'protein structure prediction'),
+    'opendde':       ('OpenDDE',       'unknown',                                         'protein structure prediction'),
+    'openfold3':     ('OpenFold3',     'https://github.com/aqlaboratory/openfold3',       'protein structure prediction'),
+    'protenix2':     ('Protenix',      'https://github.com/bytedance/Protenix',           'protein structure prediction'),
+    'rosettafold3':  ('RoseTTAFold3',  'unknown',                                         'protein structure prediction'),
 }
 
 # Tools that can be attributed to the template search step (#579); version,
@@ -83,8 +86,8 @@ def parse_args(args=None):
                         help='*_seed.tsv (rank_N\tseed) or a single integer. Multi-seed programs '
                              '(e.g. alphafold3) get one seed per model; single-seed programs get one '
                              'shared parameter. Falls back to inferring seeds from structure filenames.')
-    parser.add_argument('--chainwise_iptm', default=None, help='*_chainwise_iptm.tsv (multichain only).')
-    parser.add_argument('--chainwise_ipsae', default=None, help='*_chainwise_ipsae.tsv (multichain only).')
+    parser.add_argument('--chainwise', default=None, help='*_chainwise.tsv (multichain only; A:A diagonal is the per-chain pTM).')
+    parser.add_argument('--chainwise_ipsae', default=None, help='*_chainwise_ipsae.tsv (multichain only; full asymmetric chain-pair ipSAE matrix).')
     parser.add_argument('--param', action='append', default=[], metavar='KEY=VALUE',
                         help='Extra model parameter(s) embedded as SoftwareParameters on the modeling '
                              'software (e.g. --param use_templates=true --param model_preset=monomer_ptm). '
@@ -249,8 +252,9 @@ def _read_msa_tsv(msa_tsv):
     """
     Parse the *_msa.tsv written by extract_metrics.py.
 
-    The file has no header; each row is one homologous sequence encoded as
-    tab-separated integers (0-21 per residue position).
+    The file may start with a '#spans' header describing the per-copy display
+    layout; each data row is one homologous sequence encoded as tab-separated
+    integers (0-21 per residue position), collapsed to one span per entity.
 
     Returns ``(num_seqs, alignment_length)`` where *num_seqs* is the MSA
     depth and *alignment_length* is the number of residue columns.
@@ -260,7 +264,7 @@ def _read_msa_tsv(msa_tsv):
     with open(msa_tsv) as fh:
         for line in fh:
             line = line.rstrip('\n')
-            if not line:
+            if not line or line.startswith("#"):
                 continue
             num_seqs += 1
             if alignment_length == 0:
@@ -321,8 +325,8 @@ def _rank_from_pae_filename(pae_file):
 
 def _map_pae_files_to_ranks(pae_files, num_structs):
     """Map PAE files to model ranks by filename, rejecting gaps, duplicates
-    and unparseable names.  A single arbitrarily-named file (e.g. DUMMY_PAE.tsv)
-    is accepted when there is exactly one model."""
+    and unparseable names.  A single arbitrarily-named file is accepted when
+    there is exactly one model."""
     if num_structs == 1 and len(pae_files) == 1:
         return {0: pae_files[0]}
     pae_by_rank = {}
@@ -379,6 +383,10 @@ def _read_pae_tsv(pae_tsv):
         for row in csv.reader(fh, delimiter='\t'):
             if not row:
                 continue
+            # '# token_chains' metadata rows written by extract_metrics.py
+            # describe the PAE token space; the matrix itself has no header
+            if row[0].startswith('#'):
+                continue
             matrix.append([float(v) for v in row])
 
     if not matrix:
@@ -393,7 +401,7 @@ def _read_pae_tsv(pae_tsv):
 
 def _read_chainwise_tsv(tsv_file):
     """
-    Parse a *_chainwise_{iptm,ipsae}.tsv written by extract_metrics.py.
+    Parse a *_chainwise.tsv written by extract_metrics.py.
 
     Transposed layout: header row is ['0', '1', '2', ...] (model labels);
     subsequent rows are ['X:Y', v0, v1, ...] with X:Y chain pair labels.
@@ -588,7 +596,7 @@ def build_modelcif(
     iptm_file,
     name,
     prog,
-    chainwise_iptm_file=None,
+    chainwise_file=None,
     chainwise_ipsae_file=None,
     sw_version=None,
     msa_tool=None,
@@ -624,12 +632,13 @@ def build_modelcif(
         Path to *_ptm.tsv from extract_metrics.py.
     iptm_file : str
         Path to *_iptm.tsv from extract_metrics.py.
-    chainwise_iptm_file : str, optional
-        Path to *_chainwise_iptm.tsv; for multichain models the diagonal
+    chainwise_file : str, optional
+        Path to *_chainwise.tsv; for multichain models the diagonal
         (per-chain pTM) is embedded as Feature metrics and off-diagonal
         (interface ipTM) as FeaturePairwise metrics (per #582).
     chainwise_ipsae_file : str, optional
-        Path to *_chainwise_ipsae.tsv; same representation as chainwise_iptm.
+        Path to *_chainwise_ipsae.tsv; the full asymmetric chain-pair
+        ipSAE matrix, embedded as FeaturePairwise metrics.
     name : str
         Sample / sequence identifier used in titles and file naming.
     prog : str
@@ -696,7 +705,7 @@ def build_modelcif(
         # a rank with no usable pairs is as good as absent
         return {k: v for k, v in parsed.items() if v}
 
-    cw_iptm_by_rank = _maybe_chainwise(chainwise_iptm_file, 'chainwise_iptm')
+    cw_iptm_by_rank = _maybe_chainwise(chainwise_file, 'chainwise')
     cw_ipsae_by_rank = _maybe_chainwise(chainwise_ipsae_file, 'chainwise_ipsae')
     pae_by_rank = {}
     pae_matrices = {}
@@ -834,9 +843,10 @@ def build_modelcif(
     ChainIpTM.software = software
 
     class ChainIPSAE(modelcif.qa_metric.FeaturePairwise, modelcif.qa_metric.NormalizedScore):
-        """Interface predicted aligned error between two chains."""
+        """Interface ipSAE between two chains (from colabfold's native interface scores)."""
 
     ChainIPSAE.software = software
+
 
     # ---- Software parameters: container image (#590), seed, model params --
     # modelcif only writes _ma_software_parameter for SoftwareWithParameters
@@ -1098,7 +1108,7 @@ def main(args=None):
     msa_tool = None if args.msa_tool in (None, 'None') else args.msa_tool
     container_image = None if args.container_image in (None, 'None', 'null') else args.container_image
     seed_arg = None if args.seed in (None, 'None', 'null') else args.seed
-    chainwise_iptm = None if args.chainwise_iptm in (None, 'None', 'null') else args.chainwise_iptm
+    chainwise = None if args.chainwise in (None, 'None', 'null') else args.chainwise
     chainwise_ipsae = None if args.chainwise_ipsae in (None, 'None', 'null') else args.chainwise_ipsae
     seed_values = _read_seed_values(seed_arg, args.structs, len(args.structs))
     extra_params = {}
@@ -1118,7 +1128,7 @@ def main(args=None):
         plddt_scale=args.plddt_scale,
         container_image=container_image,
         seed_values=seed_values,
-        chainwise_iptm_file=chainwise_iptm,
+        chainwise_file=chainwise,
         chainwise_ipsae_file=chainwise_ipsae,
         model_params=prog_params,
         template_software=None if args.template_software in (None, 'None') else args.template_software,
