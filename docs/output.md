@@ -20,19 +20,6 @@ Exact subdirectories depend on the selected mode. A run will typically contain t
 
 ### Prediction outputs (all modes)
 
-User-facing outputs are largely consistent across modes.
-
-<details markdown="1">
-<summary>Common output patterns</summary>
-
-- `<MODE>/top_ranked_structures/<SEQUENCE NAME>.{pdb,cif}` (format depends on the selected mode)
-- `<MODE>/<SEQUENCE NAME>/<SEQUENCE NAME>_plddt.tsv`
-- `<MODE>/<SEQUENCE NAME>/paes/<SEQUENCE NAME>_<RANK>_pae.tsv` (when available)
-- `<MODE>/<SEQUENCE NAME>/<SEQUENCE NAME>_<MODE>_msa.tsv` (mode-specific MSA summary)
-- `<MODE>/<SEQUENCE NAME>/<SEQUENCE NAME>_{ptm,iptm,ipsae}.tsv` and chainwise summaries (where applicable)
-
-</details>
-
 ### Benchmarking
 
 Samples with a `reference` samplesheet entry are evaluated against the model's own selected top-ranked structure. Other ranks and samples without references are not scored. Evaluation currently supports exactly one protein chain in each structure and no nucleic-acid chains. Complexes can finish inference, but their evaluation is reported as `unsupported`; no chain is selected automatically.
@@ -122,8 +109,6 @@ lDDT uses OpenStructure's default stereochemical checks. TM-score uses its built
 
 ### ColabFold2
 
-ColabFold2 outputs are published directly under the selected public mode token, for example `colabfold2-alphafold3/<SEQUENCE NAME>/`, `colabfold2-boltz2/<SEQUENCE NAME>/`, or `opendde/<SEQUENCE NAME>/`. All three ESMFold2 model selections publish under `esmfold2/<SEQUENCE NAME>/`.
-=======
 The output directory stays flat: every result file carries a short mode tag
 (`<MODE>`) and a short MSA-source tag (`<MSA>`) in its name instead of living
 in per-mode directories, so multiple prediction modes and MSA sources can
@@ -135,7 +120,6 @@ selections publish under the `esm2` tag. The MSA-source shorthands are
 `mmseqs` (`colabfold_search`), `af2msa` (`alphafold2_msa`), `af3msa`
 (`alphafold3_msa`), `server` (ColabFold MSA server) and `byo`
 (sample-sheet-provided MSAs).
->>>>>>> origin/dev
 
 <details markdown="1">
 <summary>Output files</summary>

@@ -312,9 +312,9 @@ workflow NFCORE_PROTEINFOLD {
     // Called unconditionally: predictions for samples without a reference are dropped inside the
     // subworkflow. Unsupported complexes are recorded after inference by the single-chain scorer.
     BENCHMARK(
-        ch_top_ranked_model,
+        PROTEINFOLD.out.top_ranked_pdb,
         ch_references,
-        colabfold2_public_mode,
+        null,
         requested_modes.collect { it.trim() },
         params.benchmark_strict
     )
