@@ -1,7 +1,7 @@
 nextflow_process {
     name 'Test ColabFold2 compile cache command wiring'
     script '../main.nf'
-    process 'COLABFOLD2_INFERENCE'
+    process 'COLABFOLD2_INFERENCE_BATCH'
     config './nextflow.config'
     profile 'test_nostub'
     tag 'colabfold2_compile_cache'
@@ -38,7 +38,7 @@ touch raw/sample_rank_001.pdb raw/sample_scores_rank_001.json raw/sample.a3m
             }
             process {
                 """
-                input[0] = [[id: 'sample', mode_short: 'af2', msa_short: 'a3m'], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
+                input[0] = [[[id: 'sample', mode_short: 'af2', msa_short: 'a3m']], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
                 input[1] = 1
                 """
             }
@@ -58,7 +58,7 @@ touch raw/sample_rank_001.pdb raw/sample_scores_rank_001.json raw/sample.a3m
             }
             process {
                 """
-                input[0] = [[id: 'sample', mode_short: 'af2', msa_short: 'a3m'], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
+                input[0] = [[[id: 'sample', mode_short: 'af2', msa_short: 'a3m']], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
                 input[1] = 1
                 """
             }
@@ -82,7 +82,7 @@ touch raw/sample_rank_001.pdb raw/sample_scores_rank_001.json raw/sample.a3m
             }
             process {
                 """
-                input[0] = [[id: 'sample', mode_short: 'af2', msa_short: 'a3m'], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
+                input[0] = [[[id: 'sample', mode_short: 'af2', msa_short: 'a3m']], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
                 input[1] = 1
                 """
             }
@@ -113,7 +113,7 @@ touch raw/sample_rank_001.pdb raw/sample_scores_rank_001.json raw/sample.a3m
             }
             process {
                 """
-                input[0] = [[id: 'sample', mode_short: 'af2', msa_short: 'a3m'], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
+                input[0] = [[[id: 'sample', mode_short: 'af2', msa_short: 'a3m']], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
                 input[1] = 1
                 """
             }
