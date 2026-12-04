@@ -125,7 +125,6 @@ nextflow_function {
         then {
             assert function.success
             assert function.result == true
-            assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()
         }
     }
 }

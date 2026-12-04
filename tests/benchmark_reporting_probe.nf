@@ -15,11 +15,6 @@ workflow BENCHMARK_REPORTING_PROBE {
     )
     BENCHMARK(predictions, references, null, ['esmfold'], false)
 
-    channel.topic('versions')
-        .unique()
-        .map { process_name, tool_name, version -> "\"${process_name}:${tool_name}\": ${version}" }
-        .collectFile(name: 'versions.yml', storeDir: params.outdir, newLine: true, sort: true)
-
     emit:
     scores = BENCHMARK.out.scores
     summary = BENCHMARK.out.summary

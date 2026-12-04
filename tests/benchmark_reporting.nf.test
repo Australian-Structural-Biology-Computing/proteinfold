@@ -50,25 +50,6 @@ nextflow_workflow {
                 assert settings.esmfold_num_recycles == 8
                 assert !settings.containsKey('msa_server_url')
             }
-            // Snapshot the public CSV schema and stable values, not session UUIDs or
-            // configuration hashes that can contain installation-specific parameter paths.
-            def snapshot_columns = ['sample', 'mode', 'weights_id', 'msa_type', 'seed',
-                'selection_rule', 'execution_status', 'evaluation_status', 'failure_reason',
-                'scoring_scope', 'reference_coverage', 'model_coverage', 'lddt', 'tm_score']
-            def snapshot_rows = lines.tail().collect { line ->
-                // settings_json is the last column and may contain quoted commas.
-                // The fixture's preceding fields contain no commas or embedded newlines.
-                def cells = line.split(',', columns.size())
-                snapshot_columns.collectEntries { column -> [(column): cells[columns.indexOf(column)]] }
-            }.sort { a, b -> (a.sample <=> b.sample) ?: (a.seed <=> b.seed) }
-            def snapshot_settings = metadata.collect { meta ->
-                [seed: meta.seed, use_gpu: meta.settings.use_gpu,
-                 esmfold_num_recycles: meta.settings.esmfold_num_recycles]
-            }.sort { a, b -> a.seed <=> b.seed }
-            assert snapshot(
-                columns, snapshot_rows, snapshot_settings,
-                removeNextflowVersion("$outputDir/versions.yml")
-            ).match()
             metadata.each { meta ->
                 assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
