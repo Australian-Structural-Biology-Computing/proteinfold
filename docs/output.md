@@ -32,6 +32,8 @@ Samples with a `reference` samplesheet entry are evaluated against the model's o
 
 There is no per-prediction JSON for a missing prediction. Runs without referenced samples do not create a `benchmark/` directory. Use a separate output directory for each run; reports from previous runs are not automatically removed.
 
+When benchmark rows exist, the MultiQC report includes a **Reference structure benchmarking** table with method labels, statuses, residue coverage, lDDT, and TM-score. Rows without valid scores remain visible with their evaluation status and failure reason. The CSV and per-prediction JSON remain the canonical detailed outputs.
+
 #### CSV columns
 
 | Columns                                                   | Meaning                                                                                                                                             |
