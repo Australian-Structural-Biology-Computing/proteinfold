@@ -101,20 +101,75 @@ workflow BENCHMARK {
         'failure_reason', 'scoring_scope', 'reference_residues', 'model_residues',
         'scored_residues', 'reference_coverage', 'model_coverage', 'lddt', 'tm_score',
         'mask_policy', 'reference_sha256', 'model_sha256', 'mask_sha256', 'ost_version', 'settings_json']
-    ch_summary = ch_completed_rows.mix(ch_missing_rows)
+    ch_benchmark_rows = ch_completed_rows.mix(ch_missing_rows)
         .collect(flat: false)
         .filter { rows -> rows }
         .map { rows ->
-            def sorted_rows = rows.sort { a, b ->
+            rows.sort { a, b ->
                 (a.sample.toString() <=> b.sample.toString()) ?:
                 (a.mode.toString() <=> b.mode.toString()) ?:
                 (a.configuration_id.toString() <=> b.configuration_id.toString())
             }
-            ([columns.join(',')] + sorted_rows.collect { row ->
+        }
+
+    ch_summary = ch_benchmark_rows
+        .map { rows ->
+            ([columns.join(',')] + rows.collect { row ->
                 columns.collect { column -> BenchmarkMetadata.csvCell(column == 'settings_json' ? groovy.json.JsonOutput.toJson(row.settings) : row[column]) }.join(',')
             }).join('\n') + '\n'
         }
         .collectFile(storeDir: "${params.outdir}/benchmark", name: 'benchmark_summary.csv', newLine: false)
+
+    // Present the useful subset of the benchmark matrix in MultiQC. Keep the full configuration
+    // ID in the row key so repeated samples, modes, and seeds cannot overwrite one another.
+    ch_multiqc = ch_benchmark_rows
+        .map { rows ->
+            def data = rows.collectEntries { row ->
+                def key = "${row.sample} | ${row.mode} | ${row.configuration_id}"
+                [(key): [
+                    sample: row.sample,
+                    mode: row.mode,
+                    weights_id: row.weights_id,
+                    msa_type: row.msa_type,
+                    seed: row.seed,
+                    execution_status: row.execution_status,
+                    evaluation_status: row.evaluation_status,
+                    failure_reason: row.failure_reason,
+                    scored_residues: row.scored_residues,
+                    reference_coverage: row.reference_coverage,
+                    model_coverage: row.model_coverage,
+                    lddt: row.lddt,
+                    tm_score: row.tm_score,
+                    configuration_id: row.configuration_id,
+                ]]
+            }
+            def content = [
+                id: 'proteinfold_benchmark',
+                section_name: 'Reference structure benchmarking',
+                description: 'Top-ranked predictions compared with samplesheet reference structures. Missing or unsupported comparisons retain their status and have blank scores.',
+                plot_type: 'table',
+                pconfig: [id: 'proteinfold_benchmark_table', title: 'Reference structure benchmark scores'],
+                headers: [
+                    sample: [title: 'Sample', description: 'Samplesheet identifier'],
+                    mode: [title: 'Mode', description: 'Prediction method'],
+                    weights_id: [title: 'Weights', description: 'Declared model weights identifier'],
+                    msa_type: [title: 'MSA', description: 'Declared MSA strategy'],
+                    seed: [title: 'Seed', description: 'Prediction random seed'],
+                    execution_status: [title: 'Execution', description: 'Whether a prediction reached evaluation'],
+                    evaluation_status: [title: 'Evaluation', description: 'Structure comparison outcome'],
+                    failure_reason: [title: 'Failure reason', description: 'Reason that scores are unavailable'],
+                    scored_residues: [title: 'Scored residues', description: 'Aligned residues with resolved CA coordinates', format: '{:,.0f}'],
+                    reference_coverage: [title: 'Reference coverage', description: 'Fraction of reference residues scored', min: 0, max: 1, format: '{:,.3f}'],
+                    model_coverage: [title: 'Model coverage', description: 'Fraction of model residues scored', min: 0, max: 1, format: '{:,.3f}'],
+                    lddt: [title: 'lDDT', description: 'Local Distance Difference Test score', min: 0, max: 1, format: '{:,.3f}', scale: 'Blues'],
+                    tm_score: [title: 'TM-score', description: 'Template Modelling score', min: 0, max: 1, format: '{:,.3f}', scale: 'Greens'],
+                    configuration_id: [title: 'Configuration ID', description: 'Hash of method settings', hidden: true],
+                ],
+                data: data,
+            ]
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(content)) + '\n'
+        }
+        .collectFile(name: 'proteinfold_benchmark_mqc.json', newLine: false)
 
     if (!strict_benchmark) {
         ch_missing_benchmark_pairs.subscribe { id, model ->
@@ -155,6 +210,7 @@ workflow BENCHMARK {
     emit:
     scores         = BENCHMARK_STRUCTURE.out.scores
     summary        = ch_summary
+    multiqc        = ch_multiqc
     missing        = ch_missing_benchmark_pairs
     missing_report = ch_missing_report
 }
