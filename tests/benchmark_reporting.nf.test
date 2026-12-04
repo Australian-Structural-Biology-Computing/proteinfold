@@ -53,6 +53,8 @@ nextflow_workflow {
             metadata.each { meta ->
                 assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
+            // nf-core requires pipeline tests to snapshot the collected tool versions.
+            assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()
         }
     }
 }

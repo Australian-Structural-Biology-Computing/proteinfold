@@ -1,3 +1,5 @@
+include { workflowVersionToYAML } from '../subworkflows/nf-core/utils_nfcore_pipeline'
+
 // Pure metadata checks: no inference, downloads, or scorer container required.
 def benchmarkIdentityPairs(List cases) {
     cases.collect { entry ->
@@ -55,5 +57,6 @@ def benchmarkIdentityContract() {
     assert !BenchmarkMetadata.settingsFor('boltz', [use_msa_cache: false], cacheEnvironment).containsKey('msa_cache_dir')
     assert !BenchmarkMetadata.settingsFor('colabfold', [use_msa_server: true], cacheEnvironment).containsKey('msa_cache_dir')
     assert !BenchmarkMetadata.settingsFor('esmfold', [:], cacheEnvironment).containsKey('msa_cache_dir')
+    file("${params.outdir}/versions.yml").text = workflowVersionToYAML()
     return true
 }
