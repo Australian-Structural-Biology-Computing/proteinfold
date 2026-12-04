@@ -42,6 +42,12 @@ output:
         CSV summary with configuration identity, settings, statuses, coverage, and masked scores.
         Includes missing-prediction rows. Emitted when at least one reference is expected and written
         to `${params.outdir}/benchmark/benchmark_summary.csv`.
+  - multiqc:
+      type: channel
+      description: |
+        Structure of: [path(proteinfold_benchmark_mqc.json)]
+        MultiQC custom-content table containing benchmark statuses, coverage, and scores.
+        Emitted only when at least one benchmark row exists.
   - missing:
       type: channel
       description: |

@@ -23,5 +23,6 @@ workflow BENCHMARK_REPORTING_PROBE {
     emit:
     scores = BENCHMARK.out.scores
     summary = BENCHMARK.out.summary
+    multiqc = BENCHMARK.out.multiqc
     missing = BENCHMARK.out.missing
 }

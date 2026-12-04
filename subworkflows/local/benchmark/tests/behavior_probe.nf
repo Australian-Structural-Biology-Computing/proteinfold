@@ -44,6 +44,7 @@ workflow BENCHMARK_BEHAVIOR_PROBE {
 
     emit:
     scores         = BENCHMARK.out.scores
+    multiqc        = BENCHMARK.out.multiqc
     missing        = BENCHMARK.out.missing
     missing_report = BENCHMARK.out.missing_report
 }

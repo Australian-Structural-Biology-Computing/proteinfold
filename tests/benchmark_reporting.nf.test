@@ -53,6 +53,25 @@ nextflow_workflow {
             metadata.each { meta ->
                 assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
+
+            def multiqcFiles = workflow.out.multiqc.collect { it }
+            assert multiqcFiles.size() == 1
+            assert new File(multiqcFiles[0].toString()).name == 'proteinfold_benchmark_mqc.json'
+            def benchmarkTable = new groovy.json.JsonSlurper().parse(new File(multiqcFiles[0].toString()))
+            assert benchmarkTable.id == 'proteinfold_benchmark'
+            assert benchmarkTable.pconfig.id == 'proteinfold_benchmark_table'
+            assert benchmarkTable.data.size() == 3
+            assert benchmarkTable.data.keySet().size() == 3
+            def tableRows = benchmarkTable.data.values() as List
+            def missingRow = tableRows.find { it.sample == 'missing' }
+            def pairedRows = tableRows.findAll { it.sample == 'paired' }
+            assert pairedRows*.seed.sort() == [0, 1]
+            assert pairedRows.every { it.evaluation_status == 'scored' && it.lddt instanceof Number && it.tm_score instanceof Number }
+            assert missingRow.evaluation_status == 'not_evaluated'
+            assert missingRow.failure_reason == 'no_top_ranked_prediction'
+            assert missingRow.lddt == null && missingRow.tm_score == null
+            assert benchmarkTable.headers.configuration_id.hidden == true
+
             // nf-core requires pipeline tests to snapshot the collected tool versions.
             assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()
         }

@@ -30,6 +30,7 @@ workflow POST_PROCESSING {
     multiqc_logo
     ch_multiqc_methods_description
     ch_software_versions
+    ch_benchmark_multiqc
     ch_modelcif
     write_modelcif
     modelcif_binary
@@ -71,6 +72,7 @@ workflow POST_PROCESSING {
         ch_methods_description = channel.value(methodsDescriptionText(ch_multiqc_methods_description))
         ch_multiqc_files       = ch_multiqc_files.mix(ch_methods_description.collectFile(name: 'methods_description_mqc.yaml', sort: true))
         ch_multiqc_files       = ch_multiqc_files.mix(ch_software_versions)
+        ch_multiqc_files       = ch_multiqc_files.mix(ch_benchmark_multiqc)
 
         def mqc_generator_script = file("${projectDir}/modules/local/generate_multiqc_contents/generate_multiqc_contents.py", checkIfExists: true)
         GENERATE_MULTIQC_CONTENTS(
