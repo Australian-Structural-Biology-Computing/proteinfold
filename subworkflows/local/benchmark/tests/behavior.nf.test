@@ -1,0 +1,94 @@
+nextflow_workflow {
+    name "Test benchmark subworkflow behavior"
+    script "subworkflows/local/benchmark/tests/behavior_probe.nf"
+    workflow "BENCHMARK_BEHAVIOR_PROBE"
+
+    tag "subworkflows"
+    tag "benchmark"
+
+    test("rejects duplicate predictions") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "duplicates"
+            }
+        }
+        then {
+            def stdout = workflow.stdout.join('\n')
+            assert workflow.failed
+            assert stdout.contains('Benchmarking requires one predicted structure per sample and method: dup_sample, esmfold')
+        }
+    }
+
+    test("reports every missing prediction") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "missing"
+            }
+        }
+        then {
+            def missing = workflow.out.missing.collect { it as List }.sort { a, b -> a[1] <=> b[1] }
+            def reports = workflow.out.missing_report.collect { it }
+            assert workflow.success
+            assert reports.size() == 1
+            def missingRows = new File(reports[0].toString()).text.trim().readLines()
+            assert missingRows[0] == 'sample\tmethod'
+            assert missingRows.tail().sort() == [
+                'referenced_sample\tboltz',
+                'referenced_sample\tesmfold',
+            ]
+            assert missing == [
+                ['referenced_sample', 'boltz'],
+                ['referenced_sample', 'esmfold'],
+            ]
+        }
+    }
+
+    test("rejects missing predictions in strict mode") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "strict"
+            }
+        }
+        then {
+            def stdout = workflow.stdout.join('\n')
+            assert workflow.failed
+            assert stdout.contains('Strict benchmarking enabled: no top-ranked structure for the following referenced sample and method pairs:')
+            assert stdout.contains('referenced_sample')
+            assert stdout.contains('esmfold')
+            assert stdout.contains('Set --benchmark_strict false to treat missing benchmarks as warnings.')
+        }
+    }
+
+    test("benchmarks every selected method") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "multi_mode"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz', 'esmfold']
+            assert workflow.out.missing.size() == 0
+            assert workflow.out.missing_report.size() == 0
+        }
+    }
+
+    test("does nothing without references") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "no_references"
+            }
+        }
+        then {
+            assert workflow.success
+            assert workflow.out.scores.size() == 0
+            assert workflow.out.missing.size() == 0
+            assert workflow.out.missing_report.size() == 0
+        }
+    }
+}
