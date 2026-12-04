@@ -365,6 +365,7 @@ workflow NFCORE_PROTEINFOLD {
         params.multiqc_logo,
         ch_multiqc_methods_description,
         ch_software_versions,
+        BENCHMARK.out.multiqc,
         ch_modelcif,
         params.write_modelcif,
         params.modelcif_binary,
@@ -375,6 +376,7 @@ workflow NFCORE_PROTEINFOLD {
     multiqc_report           = POST_PROCESSING.out.multiqc_report
     benchmark_scores         = BENCHMARK.out.scores
     benchmark_summary        = BENCHMARK.out.summary
+    benchmark_multiqc        = BENCHMARK.out.multiqc
     benchmark_missing        = BENCHMARK.out.missing
     benchmark_missing_report = BENCHMARK.out.missing_report
 }
