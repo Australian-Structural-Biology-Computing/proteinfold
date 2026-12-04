@@ -213,9 +213,9 @@ def validate_detailed_report(outdir: Path, identifier: str) -> None:
     assert match, f"report-config JSON blob missing from {reports[0].name}"
     config = json.loads(match.group(1))
     assert config.get("sampleName") == identifier
-    for key in ("programName", "models", "models_data", "lddt_averages"):
+    for key in ("programName", "structFormat", "model", "modelData"):
         assert config.get(key), f"report config is missing {key}"
-    for key in ("iptm_scores", "ipsae_scores", "chainwise"):
+    for key in ("plddtAverage", "iptmScore", "ipsaeScore", "chainwise"):
         assert key in config, f"report config is missing {key}"
     print(f"Validated detailed report: {reports[0].name}")
 
