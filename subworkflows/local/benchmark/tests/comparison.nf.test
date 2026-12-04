@@ -1,0 +1,59 @@
+nextflow_workflow {
+    name "Test reference structure comparison scores"
+    script "subworkflows/local/benchmark/tests/comparison_probe.nf"
+    workflow "BENCHMARK_COMPARISON_PROBE"
+
+    // Real scores require the OpenStructure container, so this suite must not run in stub mode.
+    profile "test_nostub"
+
+    tag "subworkflows"
+    tag "benchmark"
+    tag "ci_img_openstructure"
+
+    test("scores identical and deformed structures against references") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+            }
+        }
+        then {
+            assert workflow.success
+            def scores = workflow.out.scores.collectEntries { meta, scoreFile ->
+                [meta.id, new groovy.json.JsonSlurper().parse(new File(scoreFile.toString()))]
+            }
+            workflow.out.scores.each { meta, scoreFile ->
+                assert scores[meta.id].configuration == meta.benchmark
+            }
+
+            assertAll(
+                { assert scores.keySet() == ['identical', 'deformed', 'malformed'] as Set },
+                { assert scores.values().every { it.execution_status == 'success' } },
+                { assert [scores.identical, scores.deformed].every { it.evaluation_status == 'scored' } },
+                { assert scores.malformed.evaluation_status == 'unreliable_prediction' },
+                { assert scores.malformed.failure_reason.contains('Could not parse structure') },
+                { assert scores.malformed.lddt == null && scores.malformed.tm_score == null },
+                { assert scores.identical.lddt == 1.0 },
+                { assert scores.identical.tm_score == 1.0 },
+                { assert Math.abs(scores.deformed.lddt - 0.645) < 0.0005 },
+                { assert Math.abs(scores.deformed.tm_score - 0.505) < 0.0005 },
+                { assert [scores.identical, scores.deformed].every { it.scored_residues == 20 && it.reference_coverage == 1.0 && it.model_coverage == 1.0 } },
+                { assert workflow.out.missing_report.size() == 0 }
+            )
+
+            def summary = new File(workflow.out.summary[0].toString()).readLines()
+            def header = summary[0].split(',') as List
+            assert summary.size() == 4
+            scores.each { id, result ->
+                def row = summary.find { it.startsWith("${id},fixture,") }.split(',')
+                assert row[header.indexOf('evaluation_status')] == result.evaluation_status
+                if (result.evaluation_status == 'scored') {
+                    assert row[header.indexOf('lddt')].toBigDecimal() == result.lddt
+                    assert row[header.indexOf('tm_score')].toBigDecimal() == result.tm_score
+                } else {
+                    assert row[header.indexOf('lddt')] == ''
+                    assert row[header.indexOf('tm_score')] == ''
+                }
+            }
+        }
+    }
+}

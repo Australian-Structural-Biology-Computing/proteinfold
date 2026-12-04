@@ -1,0 +1,14 @@
+{
+    "retains separate seeds and includes missing predictions in CSV": {
+        "content": [
+            {
+                "BENCHMARK_REPORTING_PROBE:BENCHMARK:BENCHMARK_STRUCTURE:openstructure": null
+            }
+        ],
+        "timestamp": "2026-12-04T15:51:05.761002382",
+        "meta": {
+            "nf-test": "0.9.5",
+            "nextflow": "26.04.6"
+        }
+    }
+}
