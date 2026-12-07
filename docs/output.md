@@ -32,7 +32,7 @@ Samples with a `reference` samplesheet entry are evaluated against the model's o
 
 There is no per-prediction JSON for a missing prediction. Runs without referenced samples do not create a `benchmark/` directory. Use a separate output directory for each run; reports from previous runs are not automatically removed.
 
-When benchmark rows exist, the MultiQC report includes a **Reference structure benchmarking** table with method labels, statuses, residue coverage, lDDT, and TM-score. Rows without valid scores remain visible with their evaluation status and failure reason. The CSV and per-prediction JSON remain the canonical detailed outputs.
+When benchmark rows exist, MultiQC shows the highest-median-TM method in an expandable parent entry for each sample, with per-method and per-MSA-strategy seed statistics in the nested table. Exact median ties are reported together; method-specific means and ranges remain in the nested rows. A box plot compares all individual valid-seed TM-scores across method/MSA variants. Only scored seeds with at least 0.8 reference coverage contribute to these comparisons; excluded seeds are aggregated by sample and method in a separate **Benchmark problems** table. The CSV and per-prediction JSON remain the canonical detailed outputs.
 
 #### CSV columns
 
