@@ -285,7 +285,7 @@ workflow BENCHMARK {
             }
             def content = [
                 id: 'proteinfold_benchmark_problems',
-                section_name: 'Benchmark problems',
+                section_name: 'Problematic predictions - benchmarks',
                 description: 'One row per sample and method summarising failed, unsupported, missing, invalid, or low-coverage seeds excluded from method comparison.',
                 plot_type: 'table',
                 pconfig: [id: 'proteinfold_benchmark_problems_table', title: 'Excluded benchmark results'],

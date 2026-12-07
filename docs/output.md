@@ -34,7 +34,7 @@ Samples with a `reference` samplesheet entry are evaluated against the model's o
 
 There is no per-prediction JSON for a missing prediction. The CSV is omitted when there are no referenced samples to report, although an empty `benchmark/` directory may still be created. Use a separate output directory for each run; reports from previous runs are not automatically removed.
 
-When benchmark rows exist, MultiQC shows the highest-median-TM method in an expandable parent entry for each sample, with per-method and per-MSA-strategy seed statistics in the nested table. Exact median ties are reported together; method-specific means and ranges remain in the nested rows. A box plot compares all individual valid-seed TM-scores across method/MSA variants. Only scored seeds with at least 0.8 reference coverage contribute to these comparisons; excluded seeds are aggregated by sample and method in a separate **Benchmark problems** table. The CSV and per-prediction JSON remain the canonical detailed outputs.
+When benchmark rows exist, MultiQC shows the highest-median-TM method in an expandable parent entry for each sample, with per-method and per-MSA-strategy seed statistics in the nested table. Exact median ties are reported together; method-specific means and ranges remain in the nested rows. A box plot compares all individual valid-seed TM-scores across method/MSA variants. Only scored seeds with at least 0.8 reference coverage contribute to these comparisons; excluded seeds are aggregated by sample and method in a separate **Problematic predictions - benchmarks** table. The CSV and per-prediction JSON remain the canonical detailed outputs.
 
 #### CSV columns
 
