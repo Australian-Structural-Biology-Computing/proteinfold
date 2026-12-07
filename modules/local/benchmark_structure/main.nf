@@ -35,8 +35,10 @@ process BENCHMARK_STRUCTURE {
     def result = groovy.json.JsonOutput.toJson([
         lddt: 1.0, tm_score: 1.0, execution_status: 'success',
         evaluation_status: 'scored', scoring_scope: 'single_chain',
+        reference_residues: 20, model_residues: 20, scored_residues: 20,
+        reference_coverage: 1.0, model_coverage: 1.0,
         configuration: meta.benchmark ?: [:]
-    ])
+    ] + (meta.stub_benchmark_result ?: [:]))
     def quoted_result = "'${result.replace("'", "'\\''")}'"
     """
     printf '%s\\n' ${quoted_result} > benchmark.json

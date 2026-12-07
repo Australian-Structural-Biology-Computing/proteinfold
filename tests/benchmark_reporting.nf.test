@@ -19,10 +19,10 @@ nextflow_workflow {
         then {
             assert workflow.success
             def metadata = workflow.out.scores.collect { it[0].benchmark }
-            assert metadata.size() == 2
+            assert metadata.size() == 5
             assert metadata.collect { it.method_id }.unique().size() == 1
-            assert metadata.collect { it.configuration_id }.unique().size() == 2
-            assert metadata.collect { it.seed }.sort() == [0, 1]
+            assert metadata.collect { it.configuration_id }.unique().size() == 5
+            assert metadata.collect { it.seed }.sort() == [0, 1, 2, 3, 4]
             assert metadata.every { it.settings.use_gpu == false && it.settings.esmfold_num_recycles == 8 }
             assert metadata.every { !it.settings.containsKey('msa_server_url') }
             workflow.out.scores.each { meta, scoreFile ->
@@ -30,7 +30,7 @@ nextflow_workflow {
                 assert result.configuration == meta.benchmark
             }
             def lines = new File(workflow.out.summary[0].toString()).readLines()
-            assert lines.size() == 4
+            assert lines.size() == 7
             def columns = lines[0].split(',') as List
             assert columns.containsAll(['configuration_id', 'execution_status', 'evaluation_status', 'reference_coverage', 'settings_json'])
             def missing = lines.find { it.startsWith('missing,esmfold,') }.split(',')
@@ -39,7 +39,7 @@ nextflow_workflow {
             assert missing[columns.indexOf('evaluation_status')] == 'not_evaluated'
             assert missing[columns.indexOf('tm_score')] == ''
             def paired = lines.findAll { it.startsWith('paired,esmfold,') }
-            assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1']
+            assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1', '2', '3', '4']
             assert paired.every { it.split(',')[columns.indexOf('evaluation_status')] == 'scored' }
             // This fixture has no commas before settings_json, the final CSV field.
             // Decode CSV quoting before parsing the embedded settings object.
@@ -54,23 +54,44 @@ nextflow_workflow {
                 assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
             }
 
-            def multiqcFiles = workflow.out.multiqc.collect { it }
-            assert multiqcFiles.size() == 1
-            assert new File(multiqcFiles[0].toString()).name == 'proteinfold_benchmark_mqc.json'
-            def benchmarkTable = new groovy.json.JsonSlurper().parse(new File(multiqcFiles[0].toString()))
-            assert benchmarkTable.id == 'proteinfold_benchmark'
-            assert benchmarkTable.pconfig.id == 'proteinfold_benchmark_table'
-            assert benchmarkTable.data.size() == 3
-            assert benchmarkTable.data.keySet().size() == 3
-            def tableRows = benchmarkTable.data.values() as List
-            def missingRow = tableRows.find { it.sample == 'missing' }
-            def pairedRows = tableRows.findAll { it.sample == 'paired' }
-            assert pairedRows*.seed.sort() == [0, 1]
-            assert pairedRows.every { it.evaluation_status == 'scored' && it.lddt instanceof Number && it.tm_score instanceof Number }
-            assert missingRow.evaluation_status == 'not_evaluated'
-            assert missingRow.failure_reason == 'no_top_ranked_prediction'
-            assert missingRow.lddt == null && missingRow.tm_score == null
-            assert benchmarkTable.headers.configuration_id.hidden == true
+            def multiqcFiles = workflow.out.multiqc.collectEntries { path ->
+                [(new File(path.toString()).name): new groovy.json.JsonSlurper().parse(new File(path.toString()))]
+            }
+            assert multiqcFiles.keySet() == [
+                'proteinfold_benchmark_methods_mqc.json',
+                'proteinfold_benchmark_tm_distribution_mqc.json',
+                'proteinfold_benchmark_problems_mqc.json',
+            ] as Set
+
+            def methods = multiqcFiles['proteinfold_benchmark_methods_mqc.json']
+            assert methods.id == 'proteinfold_benchmark_methods'
+            assert methods.plot_type == 'html'
+            assert methods.data.contains('<strong>paired</strong>')
+            assert methods.benchmark_data.keySet() == ['paired', 'paired__benchmark_1'] as Set
+            def method = methods.benchmark_data['paired__benchmark_1']
+            assert method.method == 'esmfold'
+            assert method.msa_strategy == 'query_only'
+            assert method.valid_seeds == 4
+            assert method.residues == '18 / 20'
+            assert method.reference_coverage == 0.9
+            assert [method.tm_median, method.tm_mean, method.tm_min, method.tm_max] == [0.5, 0.5, 0.2, 0.8]
+            assert [method.lddt_median, method.lddt_mean, method.lddt_min, method.lddt_max] == [0.7, 0.7, 0.45, 0.95]
+            assert methods.benchmark_data.paired == method
+
+            def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
+            assert distribution.id == 'proteinfold_benchmark_tm_distribution'
+            assert distribution.plot_type == 'box'
+            assert distribution.data['esmfold [query_only]'] == [0.2, 0.4, 0.6, 0.8]
+            assert distribution.pconfig.boxpoints == 'all'
+
+            def problems = multiqcFiles['proteinfold_benchmark_problems_mqc.json']
+            assert problems.id == 'proteinfold_benchmark_problems'
+            assert problems.data.keySet() == ['missing | esmfold', 'paired | esmfold'] as Set
+            assert problems.data['missing | esmfold'].affected_seeds == 1
+            assert problems.data['missing | esmfold'].reasons == 'no_top_ranked_prediction'
+            assert problems.data['paired | esmfold'].affected_seeds == 1
+            assert problems.data['paired | esmfold'].reasons == 'reference_coverage_below_0.8'
+            assert problems.data['paired | esmfold'].minimum_reference_coverage == 0.7
 
             // nf-core requires pipeline tests to snapshot the collected tool versions.
             assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()

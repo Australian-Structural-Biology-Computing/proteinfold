@@ -45,9 +45,9 @@ output:
   - multiqc:
       type: channel
       description: |
-        Structure of: [path(proteinfold_benchmark_mqc.json)]
-        MultiQC custom-content table containing benchmark statuses, coverage, and scores.
-        Emitted only when at least one benchmark row exists.
+        Structure of: [path(*_mqc.json)]
+        MultiQC custom content for per-sample method statistics, aggregate TM-score distributions,
+        and excluded benchmark problems. Emitted only when the corresponding rows exist.
   - missing:
       type: channel
       description: |
