@@ -3,6 +3,7 @@
         "content": [
             16,
             [
+                "benchmark",
                 "metrics",
                 "metrics/T1024_odde_mmseqs_1_pae.tsv",
                 "metrics/T1024_odde_mmseqs_chainwise.tsv",
