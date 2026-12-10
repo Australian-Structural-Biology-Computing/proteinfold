@@ -4,15 +4,15 @@ This report compares the AlphaFold DB v6 prediction for human FABP7 (O15540) wit
 
 ## Result
 
-| Metric | Value |
-|---|---:|
-| Evaluation status | `scored` |
-| lDDT | **0.910** |
-| TM-score | **0.985** |
-| Scored residues | 131 |
-| Reference coverage | 100% |
-| Model coverage | 99.24% |
-| OpenStructure | 2.12.0 |
+| Metric             |     Value |
+| ------------------ | --------: |
+| Evaluation status  |  `scored` |
+| lDDT               | **0.910** |
+| TM-score           | **0.985** |
+| Scored residues    |       131 |
+| Reference coverage |      100% |
+| Model coverage     |    99.24% |
+| OpenStructure      |    2.12.0 |
 
 ## Inputs
 
