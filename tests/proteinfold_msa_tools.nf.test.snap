@@ -3,6 +3,7 @@
         "content": [
             6,
             [
+                "benchmark",
                 "metrics",
                 "metrics/T1024_odde_server_1_pae.tsv",
                 "metrics/T1024_odde_server_chainwise.tsv",
@@ -74,6 +75,7 @@
         "content": [
             11,
             [
+                "benchmark",
                 "metrics",
                 "metrics/T1024_odde_mmseqs_1_pae.tsv",
                 "metrics/T1024_odde_mmseqs_chainwise.tsv",
@@ -166,6 +168,7 @@
         "content": [
             10,
             [
+                "benchmark",
                 "metrics",
                 "metrics/T1024_odde_af2msa_1_pae.tsv",
                 "metrics/T1024_odde_af2msa_chainwise.tsv",
@@ -254,6 +257,7 @@
         "content": [
             8,
             [
+                "benchmark",
                 "metrics",
                 "metrics/rich_sample_odde_af2msa_1_pae.tsv",
                 "metrics/rich_sample_odde_af2msa_chainwise.tsv",
@@ -319,6 +323,7 @@
         "content": [
             12,
             [
+                "benchmark",
                 "fasta",
                 "fasta/T1024.json",
                 "fasta/T1026.json",
