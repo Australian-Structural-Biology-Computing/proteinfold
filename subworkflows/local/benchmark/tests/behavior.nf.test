@@ -74,6 +74,25 @@ nextflow_workflow {
             assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz', 'esmfold']
             assert workflow.out.missing.size() == 0
             assert workflow.out.missing_report.size() == 0
+            def multiqcFiles = workflow.out.multiqc.collectEntries { path ->
+                [(new File(path.toString()).name): new groovy.json.JsonSlurper().parse(new File(path.toString()))]
+            }
+            assert multiqcFiles.keySet() == [
+                'proteinfold_benchmark_methods_mqc.json',
+                'proteinfold_benchmark_tm_distribution_mqc.json',
+            ] as Set
+            def methods = multiqcFiles['proteinfold_benchmark_methods_mqc.json']
+            assert methods.plot_type == 'html'
+            assert methods.benchmark_data.keySet() == [
+                'multi_sample',
+                'multi_sample__benchmark_1',
+                'multi_sample__benchmark_2',
+            ] as Set
+            assert methods.benchmark_data.multi_sample.method == 'boltz [unspecified] = esmfold [query_only]'
+            assert methods.benchmark_data.multi_sample.tm_median == 1.0
+            assert methods.benchmark_data.multi_sample.tm_mean == null
+            def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
+            assert distribution.data == ['boltz [unspecified]': [1.0], 'esmfold [query_only]': [1.0]]
         }
     }
 
@@ -87,6 +106,7 @@ nextflow_workflow {
         then {
             assert workflow.success
             assert workflow.out.scores.size() == 0
+            assert workflow.out.multiqc.size() == 0
             assert workflow.out.missing.size() == 0
             assert workflow.out.missing_report.size() == 0
         }

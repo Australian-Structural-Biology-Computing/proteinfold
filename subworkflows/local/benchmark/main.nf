@@ -4,6 +4,31 @@
 
 include { BENCHMARK_STRUCTURE } from '../../../modules/local/benchmark_structure'
 
+def benchmarkStats(values) {
+    def sorted = values.collect { value -> value as double }.sort()
+    def middle = sorted.size().intdiv(2)
+    def median = sorted.size() % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
+    [median: median, mean: sorted.sum() / sorted.size(), min: sorted.first(), max: sorted.last()]
+}
+
+def benchmarkHtmlEscape(value) {
+    value?.toString()?.replace('&', '&amp;')?.replace('<', '&lt;')?.replace('>', '&gt;')?.replace('"', '&quot;') ?: '—'
+}
+
+def benchmarkHtmlNumber(value) {
+    value instanceof Number ? String.format(java.util.Locale.ROOT, '%.3f', value as double) : '—'
+}
+
+def benchmarkHtmlScore(value, metric) {
+    if (!(value instanceof Number)) return '—'
+    def score = value as double
+    def colour = metric == 'tm'
+        ? (score < 0.3 ? '#d73027' : score < 0.5 ? '#fdae61' : '#1a9850')
+        : (score < 0.5 ? '#f0743e' : score < 0.7 ? '#f9d613' : score < 0.9 ? '#60c2e8' : '#014ecc')
+    def foreground = (metric == 'lddt' && score < 0.9) || (metric == 'tm' && score >= 0.3 && score < 0.5) ? '#222' : '#fff'
+    "<span style=\"display:inline-block;min-width:4.3em;padding:.1em .35em;text-align:center;border-radius:.2em;background:${colour};color:${foreground}\">${String.format(java.util.Locale.ROOT, '%.3f', score)}</span>"
+}
+
 workflow BENCHMARK {
 
     take:
@@ -101,20 +126,184 @@ workflow BENCHMARK {
         'failure_reason', 'scoring_scope', 'reference_residues', 'model_residues',
         'scored_residues', 'reference_coverage', 'model_coverage', 'lddt', 'tm_score',
         'mask_policy', 'reference_sha256', 'model_sha256', 'mask_sha256', 'ost_version', 'settings_json']
-    ch_summary = ch_completed_rows.mix(ch_missing_rows)
+    ch_benchmark_rows = ch_completed_rows.mix(ch_missing_rows)
         .collect(flat: false)
         .filter { rows -> rows }
         .map { rows ->
-            def sorted_rows = rows.sort { a, b ->
+            rows.sort { a, b ->
                 (a.sample.toString() <=> b.sample.toString()) ?:
                 (a.mode.toString() <=> b.mode.toString()) ?:
                 (a.configuration_id.toString() <=> b.configuration_id.toString())
             }
-            ([columns.join(',')] + sorted_rows.collect { row ->
+        }
+
+    ch_summary = ch_benchmark_rows
+        .map { rows ->
+            ([columns.join(',')] + rows.collect { row ->
                 columns.collect { column -> BenchmarkMetadata.csvCell(column == 'settings_json' ? groovy.json.JsonOutput.toJson(row.settings) : row[column]) }.join(',')
             }).join('\n') + '\n'
         }
         .collectFile(storeDir: "${params.outdir}/benchmark", name: 'benchmark_summary.csv', newLine: false)
+
+    // Only scored seeds covering at least 80% of the reference contribute to method comparisons.
+    // Other rows remain visible in the separate problems table and in the canonical CSV.
+    ch_valid_benchmark_rows = ch_benchmark_rows.map { rows ->
+        rows.findAll { row ->
+            row.evaluation_status == 'scored' &&
+                row.reference_coverage instanceof Number && row.reference_coverage >= 0.8 &&
+                row.tm_score instanceof Number && row.lddt instanceof Number
+        }
+    }
+
+    // One expandable parent entry per sample shows its highest-median-TM method, with method
+    // variants presented in the nested HTML table.
+    ch_multiqc_methods = ch_valid_benchmark_rows
+        .filter { rows -> rows }
+        .map { rows ->
+            def methods = rows.groupBy { row -> [row.sample.toString(), row.mode.toString(), row.msa_type?.toString() ?: 'unspecified'] }
+                .collect { key, seeds ->
+                    def tm = benchmarkStats(seeds*.tm_score)
+                    def lddt = benchmarkStats(seeds*.lddt)
+                    def scored = seeds*.scored_residues.findAll { value -> value instanceof Number }.collect { value -> value as int }
+                    def references = seeds*.reference_residues.findAll { value -> value instanceof Number }.collect { value -> value as int }.unique()
+                    def scoredRange = scored ? (scored.min() == scored.max() ? "${scored[0]}" : "${scored.min()}–${scored.max()}") : 'unknown'
+                    def referenceRange = references ? references.join('–') : 'unknown'
+                    [
+                        sample: key[0], method: key[1], msa_strategy: key[2],
+                        valid_seeds: seeds.size(), residues: "${scoredRange} / ${referenceRange}",
+                        reference_coverage: seeds*.reference_coverage.sum() / seeds.size(),
+                        tm_median: tm.median, tm_mean: tm.mean, tm_min: tm.min, tm_max: tm.max,
+                        lddt_median: lddt.median, lddt_mean: lddt.mean, lddt_min: lddt.min, lddt_max: lddt.max,
+                        weights: seeds*.weights_id.findAll { value -> value }.unique().join(', ') ?: 'unspecified',
+                        configuration_ids: seeds*.configuration_id.findAll { value -> value }.unique().sort(),
+                    ]
+                }
+            def data = [:]
+            def html = new StringBuilder('<div class="proteinfold-benchmark-methods">')
+            methods.groupBy { row -> row.sample }.sort().each { sample, sampleMethods ->
+                def ordered = sampleMethods.sort { a, b ->
+                    (b.tm_median <=> a.tm_median) ?: (a.method <=> b.method) ?: (a.msa_strategy <=> b.msa_strategy)
+                }
+                def winners = ordered.findAll { row -> row.tm_median == ordered[0].tm_median }
+                def winnerNames = winners.size() == 1
+                    ? winners[0].method
+                    : winners.collect { row -> "${row.method} [${row.msa_strategy}]" }.join(' = ')
+                def parent = ordered[0] + [method: winnerNames]
+                if (winners.size() > 1) {
+                    // Means and ranges are method-specific and would be misleading on a tied parent row.
+                    parent += [
+                        msa_strategy: winners*.msa_strategy.unique().join(' = '), valid_seeds: null,
+                        residues: 'See method rows', reference_coverage: null,
+                        tm_mean: null, tm_min: null, tm_max: null,
+                        lddt_median: null, lddt_mean: null, lddt_min: null, lddt_max: null,
+                        weights: null, configuration_ids: [],
+                    ]
+                }
+                data[sample] = parent
+                ordered.eachWithIndex { row, index -> data["${sample}__benchmark_${index + 1}"] = row }
+
+                html << '<details style="margin:.5em 0;border:1px solid #ddd;border-radius:.3em;padding:.55em .75em">'
+                html << "<summary style=\"cursor:pointer\"><strong>${benchmarkHtmlEscape(sample)}</strong> &mdash; ${benchmarkHtmlEscape(winnerNames)}; median TM-score ${benchmarkHtmlScore(parent.tm_median, 'tm')}</summary>"
+                html << '<div class="table-responsive" style="margin-top:.75em"><table class="table table-sm table-hover"><thead><tr>'
+                html << '<th>Method</th><th>MSA</th><th>Seeds</th><th>Scored / reference</th><th>Coverage</th><th>TM median</th><th>TM mean</th><th>TM min</th><th>TM max</th><th>lDDT median</th><th>lDDT mean</th><th>Details</th></tr></thead><tbody>'
+                ordered.each { row ->
+                    html << '<tr>'
+                    html << "<td>${benchmarkHtmlEscape(row.method)}</td><td>${benchmarkHtmlEscape(row.msa_strategy)}</td><td>${row.valid_seeds}</td><td>${benchmarkHtmlEscape(row.residues)}</td>"
+                    html << "<td>${benchmarkHtmlNumber(row.reference_coverage)}</td><td>${benchmarkHtmlScore(row.tm_median, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_mean, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_min, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_max, 'tm')}</td>"
+                    html << "<td>${benchmarkHtmlScore(row.lddt_median, 'lddt')}</td><td>${benchmarkHtmlScore(row.lddt_mean, 'lddt')}</td>"
+                    def configurationIds = row.configuration_ids.collect { id -> "<code>${benchmarkHtmlEscape(id)}</code>" }.join('<br>')
+                    html << "<td><details><summary>More</summary><small>lDDT min: ${benchmarkHtmlScore(row.lddt_min, 'lddt')}<br>lDDT max: ${benchmarkHtmlScore(row.lddt_max, 'lddt')}<br>Weights: ${benchmarkHtmlEscape(row.weights)}<br>Configurations (${row.configuration_ids.size()}):<br>${configurationIds}</small></details></td></tr>"
+                }
+                html << '</tbody></table></div></details>'
+            }
+            html << '</div>'
+            def content = [
+                id: 'proteinfold_benchmark_methods',
+                section_name: 'Benchmark method scores',
+                description: 'Each sample shows the method with the highest median TM-score. Expand the sample to compare methods. Statistics include only seeds with at least 80% reference coverage.',
+                plot_type: 'html',
+                data: html.toString(),
+                benchmark_data: data,
+            ]
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(content)) + '\n'
+        }
+        .collectFile(name: 'proteinfold_benchmark_methods_mqc.json', newLine: false)
+
+    // Aggregate comparison across all samples while retaining every valid seed as a box-plot point.
+    ch_multiqc_tm_plot = ch_valid_benchmark_rows
+        .filter { rows -> rows }
+        .map { rows ->
+            def data = rows.groupBy { row -> "${row.mode} [${row.msa_type ?: 'unspecified'}]" }.sort().collectEntries { method, seeds ->
+                [(method): seeds*.tm_score.collect { value -> value as double }.sort()]
+            }
+            def content = [
+                id: 'proteinfold_benchmark_tm_distribution',
+                section_name: 'TM-score distribution',
+                description: 'Each point is one seed with at least 80% reference coverage. Boxes aggregate all valid samples and seeds for each method.',
+                plot_type: 'box',
+                pconfig: [
+                    id: 'proteinfold_benchmark_tm_boxplot', title: 'TM-score by prediction method',
+                    xlab: 'TM-score', xmin: 0, xmax: 1, sort_by_median: true, boxpoints: 'all',
+                    x_bands: [
+                        [from_: 0, to: 0.3, color: '#d73027', opacity: 0.12],
+                        [from_: 0.3, to: 0.5, color: '#fdae61', opacity: 0.12],
+                        [from_: 0.5, to: 1, color: '#1a9850', opacity: 0.12],
+                    ],
+                ],
+                data: data,
+            ]
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(content)) + '\n'
+        }
+        .collectFile(name: 'proteinfold_benchmark_tm_distribution_mqc.json', newLine: false)
+
+    // Collapse all excluded seeds to one diagnostic row per sample and method.
+    ch_multiqc_problems = ch_benchmark_rows
+        .map { rows ->
+            rows.findAll { row ->
+                !(row.evaluation_status == 'scored' &&
+                    row.reference_coverage instanceof Number && row.reference_coverage >= 0.8 &&
+                    row.tm_score instanceof Number && row.lddt instanceof Number)
+            }
+        }
+        .filter { rows -> rows }
+        .map { rows ->
+            def data = rows.groupBy { row -> [row.sample.toString(), row.mode.toString()] }.collectEntries { key, excluded ->
+                def reasons = excluded.collect { row ->
+                    if (row.failure_reason) return row.failure_reason
+                    if (row.evaluation_status != 'scored') return row.evaluation_status
+                    if (!(row.reference_coverage instanceof Number)) return 'missing_reference_coverage'
+                    if (row.reference_coverage < 0.8) return 'reference_coverage_below_0.8'
+                    'invalid_scores'
+                }.groupBy { reason -> reason }.collect { reason, matches -> matches.size() > 1 ? "${reason} (${matches.size()})" : reason }
+                def coverages = excluded*.reference_coverage.findAll { value -> value instanceof Number }
+                [("${key[0]} | ${key[1]}"): [
+                    sample: key[0], method: key[1], affected_seeds: excluded.size(),
+                    statuses: excluded*.evaluation_status.findAll { value -> value }.unique().join(', '),
+                    reasons: reasons.join('; '),
+                    minimum_reference_coverage: coverages ? coverages.min() : null,
+                ]]
+            }
+            def content = [
+                id: 'proteinfold_benchmark_problems',
+                section_name: 'Problematic predictions - benchmarks',
+                description: 'One row per sample and method summarising failed, unsupported, missing, invalid, or low-coverage seeds excluded from method comparison.',
+                plot_type: 'table',
+                pconfig: [id: 'proteinfold_benchmark_problems_table', title: 'Excluded benchmark results'],
+                headers: [
+                    sample: [title: 'Sample', description: 'Samplesheet identifier'],
+                    method: [title: 'Method', description: 'Prediction method'],
+                    affected_seeds: [title: 'Seeds', description: 'Number of excluded seeds', format: '{:,.0f}'],
+                    statuses: [title: 'Status', description: 'Evaluation statuses represented'],
+                    reasons: [title: 'Reason', description: 'Failure or exclusion reasons, with repeated counts'],
+                    minimum_reference_coverage: [title: 'Minimum coverage', description: 'Lowest available reference coverage', min: 0, max: 1, format: '{:,.3f}'],
+                ],
+                data: data,
+            ]
+            groovy.json.JsonOutput.prettyPrint(groovy.json.JsonOutput.toJson(content)) + '\n'
+        }
+        .collectFile(name: 'proteinfold_benchmark_problems_mqc.json', newLine: false)
+
+    ch_multiqc = ch_multiqc_methods.mix(ch_multiqc_tm_plot, ch_multiqc_problems)
 
     if (!strict_benchmark) {
         ch_missing_benchmark_pairs.subscribe { id, model ->
@@ -155,6 +344,7 @@ workflow BENCHMARK {
     emit:
     scores         = BENCHMARK_STRUCTURE.out.scores
     summary        = ch_summary
+    multiqc        = ch_multiqc
     missing        = ch_missing_benchmark_pairs
     missing_report = ch_missing_report
 }

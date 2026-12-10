@@ -5,10 +5,17 @@ include { BENCHMARK } from '../subworkflows/local/benchmark'
 workflow BENCHMARK_REPORTING_PROBE {
     main:
     structure = file("${projectDir}/tests/fixtures/benchmark/reference.pdb", checkIfExists: true)
-    predictions = channel.of(
-        tuple([id: 'paired', model: 'esmfold', benchmark_settings: [random_seed: 0]], structure),
-        tuple([id: 'paired', model: 'esmfold', benchmark_settings: [random_seed: 1]], structure)
-    )
+    def seedResults = [
+        [tm_score: 0.2, lddt: 0.45, reference_coverage: 0.9, model_coverage: 0.9, scored_residues: 18],
+        [tm_score: 0.4, lddt: 0.60, reference_coverage: 0.9, model_coverage: 0.9, scored_residues: 18],
+        [tm_score: 0.6, lddt: 0.80, reference_coverage: 0.9, model_coverage: 0.9, scored_residues: 18],
+        [tm_score: 0.8, lddt: 0.95, reference_coverage: 0.9, model_coverage: 0.9, scored_residues: 18],
+        // This seed is scored but excluded from comparisons by the 0.8 reference-coverage threshold.
+        [tm_score: 0.99, lddt: 0.99, reference_coverage: 0.7, model_coverage: 0.7, scored_residues: 14],
+    ]
+    predictions = channel.fromList(seedResults.withIndex().collect { result, seed ->
+        tuple([id: 'paired', model: 'esmfold', benchmark_settings: [random_seed: seed], stub_benchmark_result: result], structure)
+    })
     references = channel.of(
         tuple('paired', structure),
         tuple('missing', structure, [msa_type: 'hmmer'])
@@ -23,5 +30,6 @@ workflow BENCHMARK_REPORTING_PROBE {
     emit:
     scores = BENCHMARK.out.scores
     summary = BENCHMARK.out.summary
+    multiqc = BENCHMARK.out.multiqc
     missing = BENCHMARK.out.missing
 }

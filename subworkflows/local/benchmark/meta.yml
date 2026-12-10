@@ -42,6 +42,12 @@ output:
         CSV summary with configuration identity, settings, statuses, coverage, and masked scores.
         Includes missing-prediction rows. Emitted when at least one reference is expected and written
         to `${params.outdir}/benchmark/benchmark_summary.csv`.
+  - multiqc:
+      type: channel
+      description: |
+        Structure of: [path(*_mqc.json)]
+        MultiQC custom content for per-sample method statistics, aggregate TM-score distributions,
+        and excluded benchmark problems. Emitted only when the corresponding rows exist.
   - missing:
       type: channel
       description: |
