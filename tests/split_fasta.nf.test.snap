@@ -3,6 +3,7 @@
         "content": [
             11,
             [
+                "benchmark",
                 "metrics",
                 "metrics/H1065_H1065_N4-Cytosine_Methyltransferase_Serratia_marcescens_subunit_1_127_residues_odde_mmseqs_1_pae.tsv",
                 "metrics/H1065_H1065_N4-Cytosine_Methyltransferase_Serratia_marcescens_subunit_1_127_residues_odde_mmseqs_chainwise.tsv",

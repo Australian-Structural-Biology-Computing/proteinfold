@@ -2,7 +2,7 @@
     "retains separate seeds and includes missing predictions in CSV": {
         "content": [
             {
-                "BENCHMARK_REPORTING_PROBE:BENCHMARK:BENCHMARK_STRUCTURE:openstructure": null
+                "BENCHMARK_REPORTING_PROBE:BENCHMARK:BENCHMARK_STRUCTURE:openstructure": "stub"
             }
         ],
         "timestamp": "2026-12-04T15:51:05.761002382",
