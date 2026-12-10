@@ -16,6 +16,10 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
+              benchmark-matrix-mock/multiqc/.*\.html$|
+              fabp-benchmark-multiqc-example/benchmark/.*\.json$|
+              fabp-benchmark-multiqc-example/multiqc/.*\.html$|
+              fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$
       - id: end-of-file-fixer
@@ -25,6 +29,10 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
+              benchmark-matrix-mock/multiqc/.*\.html$|
+              fabp-benchmark-multiqc-example/benchmark/.*\.json$|
+              fabp-benchmark-multiqc-example/multiqc/.*\.html$|
+              fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$
       - id: check-added-large-files

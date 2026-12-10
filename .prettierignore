@@ -13,3 +13,10 @@ tests/fixtures/cpu_outputs/
 ro-crate-metadata.json
 modules/nf-core/
 subworkflows/nf-core/
+
+# Generated benchmark artifacts may be very large and contain third-party HTML
+# that is not parseable by Prettier. Keep hand-written README and CSV files linted.
+benchmark-matrix-mock/multiqc/**/*.html
+fabp-benchmark-multiqc-example/benchmark/**/*.json
+fabp-benchmark-multiqc-example/multiqc/**/*.html
+fabp-benchmark-report/benchmark/**/*.json
