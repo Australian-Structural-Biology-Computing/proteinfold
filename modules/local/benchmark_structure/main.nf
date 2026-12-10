@@ -2,12 +2,23 @@ process BENCHMARK_STRUCTURE {
     tag "$meta.id-$meta.model"
     label 'process_single'
 
-    container 'registry.scicore.unibas.ch/schwede/openstructure@sha256:9f2669ffde16c45939fc6e8e6dd4f907697301c081edf3d97d464c034a421d19'
+    // Stub runs only write synthetic JSON and must not pull the large OpenStructure image.
+    container {
+        workflow.stubRun
+            ? null
+            : 'registry.scicore.unibas.ch/schwede/openstructure@sha256:9f2669ffde16c45939fc6e8e6dd4f907697301c081edf3d97d464c034a421d19'
+    }
 
     // This image's uutils date ignores %3N precision, breaking Nextflow's task
     // monitor. Select its bundled GNU date before the container's Bash wrapper
     // starts (the task script itself starts too late to fix the initial timestamp).
-    containerOptions '--env BASH_ENV=.benchmark_bash_env'
+    // Its OCI entrypoint is `ost`; Docker and Podman must clear it so Nextflow's
+    // generated `/bin/bash -c ...` command is executed by Bash rather than by ost.
+    containerOptions {
+        def options = ['--env BASH_ENV=.benchmark_bash_env']
+        if (workflow.containerEngine in ['docker', 'podman']) options << '--entrypoint=""'
+        options.join(' ')
+    }
     beforeScript '''
     printf '%s\\n' 'if [ -x /usr/bin/gnudate ]; then date() { /usr/bin/gnudate "$@"; }; export -f date; fi' > .benchmark_bash_env
     '''
@@ -17,7 +28,7 @@ process BENCHMARK_STRUCTURE {
 
     output:
     tuple val(meta), path('benchmark.json'), emit: scores
-    tuple val("${task.process}"), val('openstructure'), eval("ost --version | sed 's/OpenStructure //'"), emit: versions, topic: versions
+    tuple val("${task.process}"), val('openstructure'), eval("command -v ost >/dev/null && ost --version | sed 's/OpenStructure //' || echo stub"), emit: versions, topic: versions
 
     script:
     def quoted_model     = "'${model.toString().replace("'", "'\\''")}'"
