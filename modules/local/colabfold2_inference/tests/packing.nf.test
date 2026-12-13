@@ -1,0 +1,79 @@
+nextflow_process {
+    name 'Test COLABFOLD2_INFERENCE_BATCH metric packing'
+    script '../main.nf'
+    process 'COLABFOLD2_INFERENCE_BATCH'
+    config './packing.config'
+    profile 'test_nostub'
+    tag 'colabfold2_packing'
+
+    setup {
+        // Only colabfold's entry points are mocked: the prediction wrapper
+        // writes a realistic scores JSON whose ligand chain carries the NaN
+        // chain-pair scores colabfold reports for chains without an
+        // interface, and pack_metrics.py itself runs for real inside the
+        // container (the bound mock directory also carries colabfold/jax
+        // stub packages, so the module's runtime import validation passes
+        // against the real python without a colabfold install).
+        def mocks = file("$outputDir/mock-bin")
+        mocks.mkdirs()
+        file("${mocks}/colabfold/alphafold3").mkdirs()
+        file("${mocks}/jax").mkdirs()
+        file("$outputDir/input.a3m").text = '>sample\nACDE\n'
+        file("$outputDir/params").mkdirs()
+        file("${mocks}/colabfold/__init__.py").text = ''
+        file("${mocks}/colabfold/alphafold3/__init__.py").text = ''
+        file("${mocks}/colabfold/alphafold3/predict.py").text = ''
+        file("${mocks}/jax/__init__.py").text = ''
+        def commands = [
+            'colabfold_batch': '#!/bin/bash\nexit 0\n',
+            'colabfold_batch_af3_chainwise.py': '''#!/bin/bash
+cat > raw/sample_scores_rank_001_boltz2_seed_000_sample_0.json <<'JSON'
+{"ptm": 0.76, "iptm": 0.68, "per_chain_ptm": {"A": 0.75, "LIG": NaN}, "pairwise_iptm": {"A-LIG": NaN}, "ipsae": {"A-LIG": NaN}}
+JSON
+# A minimal but parseable one-residue PDB (pLDDT 90.0 in the B-factor column).
+printf 'ATOM  %5d  CA  ALA A%4d    %8.3f%8.3f%8.3f%6.2f%6.2f           C\nEND\n' \
+    11 1 11.0 12.0 13.0 1.00 90.00 > raw/sample_rank_001_boltz2_seed_000_sample_0.pdb
+printf '>sample\nACDE\n' > raw/sample.a3m
+'''
+        ]
+        commands.each { name, text ->
+            def command = file("${mocks}/${name}")
+            command.text = text
+            command.setExecutable(true)
+        }
+    }
+
+    test('packs non-finite chainwise scores as the legacy nan strings') {
+        when {
+            params {
+                mock_bin = "$outputDir/mock-bin"
+                outdir = "$outputDir/results"
+            }
+            process {
+                """
+                input[0] = [[[id: 'sample', model: 'boltz2', mode_short: 'bz2', msa_short: 'af3json']], file('$outputDir/input.a3m'), 'alphafold2', false, file('$outputDir/params')]
+                input[1] = 1
+                """
+            }
+        }
+
+        then {
+            assert process.success
+            def scalarsStore = path(process.out.metrics_packed[0][1])
+            def scalars = new java.util.zip.GZIPInputStream(scalarsStore.newInputStream()).text
+            // The ligand chain's NaN chain-pair scores must reach the store
+            // rendered like the legacy TSV writer did ('nan' strings, which
+            // consumers parse and treat as unreported), not crash the JSON
+            // writer with allow_nan=False.
+            assert scalars.contains('"metric": "chainwise_iptm", "chain_pair": "LIG:LIG", "value": "nan"')
+            assert scalars.contains('"metric": "chainwise_iptm", "chain_pair": "A:LIG", "value": "nan"')
+            assert scalars.contains('"metric": "chainwise_ipsae", "chain_pair": "A:LIG", "value": "nan"')
+            // Finite scores keep their native values.
+            assert scalars.contains('"metric": "chainwise_iptm", "chain_pair": "A:A", "value": 0.75')
+            assert scalars.contains('"metric": "ptm", "chain_pair": null, "value": 0.76')
+            // The pLDDT column is packed alongside.
+            def arraysStore = path(process.out.metrics_packed[0][2])
+            assert java.nio.file.Files.size(arraysStore) > 0
+        }
+    }
+}

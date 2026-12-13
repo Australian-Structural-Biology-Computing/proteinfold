@@ -59,17 +59,8 @@ process COLABFOLD2_INFERENCE_BATCH {
     tuple val(batch_meta), path("*_colabfold2.*")              , emit: top_ranked_structures
     tuple val(batch_meta), path("raw/*_rank_*.cif")            , optional: true, emit: structures_cif
     tuple val(batch_meta), path("raw/*_rank_*.pdb")            , optional: true, emit: structures_pdb
-    tuple val(batch_meta), path("*_colabfold2_msa.tsv")        , emit: msa
-    tuple val(batch_meta), path("*_entities.json")             , optional: true, emit: entities
-    tuple val(batch_meta), path("*_1_pae.tsv")                 , optional: true, emit: pae
-    tuple val(batch_meta), path("*_ptm.tsv")                   , optional: true, emit: ptms
-    tuple val(batch_meta), path("*_iptm.tsv")                  , optional: true, emit: iptms
-    tuple val(batch_meta), path("*_ipsae.tsv")                 , optional: true, emit: ipsaes
-    tuple val(batch_meta), path("*_chainwise.tsv")             , optional: true, emit: chainwise
-    tuple val(batch_meta), path("*_chainwise_ipsae.tsv")       , optional: true, emit: chainwise_ipsaes
-    tuple val(batch_meta), path("*_plddt.tsv")                 , emit: plddt
-    tuple val(batch_meta), path("*_confidence.tsv")            , emit: confidence
-    tuple val(batch_meta), path("raw/*_scores_rank_*.json")    , optional: true, emit: scores
+    tuple val(batch_meta), path("*_colabfold2_metrics.jsonl.gz"), path("*_colabfold2_metrics.npz"), optional: true, emit: metrics_packed
+    tuple val(batch_meta), path("raw/*.a3m")                   , optional: true, emit: msa_a3m
     path "raw/**"                                              , optional: true, emit: raw
     tuple val("${task.process}"), val('colabfold'), eval("python3 -c 'import importlib.metadata; print(importlib.metadata.version(\"colabfold\"))' 2>/dev/null || echo \"unknown\""), emit: versions_colabfold, topic: versions
     tuple val("${task.process}"), val('colabfold_commit'), val('38683c21700408b6a29cf395e8ef07cf109fcb91'), emit: versions_colabfold_commit, topic: versions
@@ -95,8 +86,6 @@ process COLABFOLD2_INFERENCE_BATCH {
     // Same canonicalisation as the containerOptions bind above: the script
     // text carries the absolute path so the mount and the flags always agree.
     def compile_cache = params.colabfold2_compile_cache ? file(params.colabfold2_compile_cache).toAbsolutePath().toString() : ''
-    // Same canonicalisation as the containerOptions bind above: the script
-    // text carries the absolute path so the mount and the flags always agree.
     def quoted_compile_cache = shell_quote(compile_cache)
     def compile_cache_arg = compile_cache ? "--compile-cache ${quoted_compile_cache}" : ''
     // The alphafold2 backends write PDB structures; the AF3-family writes mmCIF.
@@ -123,10 +112,36 @@ process COLABFOLD2_INFERENCE_BATCH {
         def ext = dot >= 0 ? name.substring(dot) : ''
         "cp -- ${shell_quote(name)} ${shell_quote("msa_in/${sanitise(meta.id)}${ext}")}"
     }
-    // Quote once for the printf below; a heredoc here breaks under the
-    // template's uneven indentation (the indented terminator never closes).
     def ids_content = sample_ids.collect { shell_quote(it) }.join(' ')
 
+    // Per-sample metrics are packed into two per-batch stores (see
+    // bin/pack_metrics.py); per-sample metric TSVs are never produced.
+    def per_id_cmds = """
+    [ -f "raw/\$id.a3m" ] || touch "raw/\$id.a3m"
+"""
+    def post_loop_cmds = """
+
+pack_metrics.py --ids sample_ids.txt --struct-ext ${structure_ext} --raw-dir raw \
+    --msa-in-dir msa_in \
+    --out-scalars '${sample_ids[0]}_colabfold2_metrics.jsonl.gz' \
+    --out-arrays '${sample_ids[0]}_colabfold2_metrics.npz'
+"""
+    // The packed stores carry everything downstream consumers need. Delete
+    // colabfold's bulky per-rank scores JSONs and the msa_in staging copies
+    // once packed so they do not weigh down the work directory -- unless
+    // --save_intermediates was requested, which publishes raw/ verbatim.
+    def raw_cleanup_cmds = params.save_intermediates ? '' : """
+    rm -f raw/*_scores_rank_*.json
+    rm -rf msa_in __pycache__
+"""
+    // Multiple seeds and diffusion rollouts write one structure, scores file
+    // (and, when requested, confidences/logits/representations) per rank;
+    // nothing downstream consumes beyond the top-ranked model, so all other
+    // ranks are pruned before the metrics are packed. The per-sample a3m and
+    // the rank-1 files stay.
+    def prune_cmds = params.save_intermediates ? '' : '''
+find raw -maxdepth 1 -type f -name '*_rank_*' ! -name '*_rank_001_*' -delete
+'''
     """
 if ! command -v colabfold_batch >/dev/null 2>&1; then
     echo "COLABFOLD2_INFERENCE_BATCH: colabfold_batch is missing or not executable on the container PATH" >&2
@@ -138,6 +153,8 @@ if ! python3 -c 'import colabfold, colabfold.alphafold3.predict, jax'; then
 fi
 mkdir -p msa_in
 ${stage_cmds.join('\n')}
+# Write the sanitised sample ids one per line (printf keeps this robust
+# against the template's uneven indentation, unlike a shell heredoc).
 printf '%s\\n' ${ids_content} > sample_ids.txt
 python3 - <<'PY'
 import glob, json, os, sys
@@ -181,6 +198,7 @@ def _register_missing_gpu_kinds():
         add(kind, "7.0", 70)
 _register_missing_gpu_kinds()
 EOF
+export PYTHONDONTWRITEBYTECODE=1
 export PYTHONPATH="\$PWD\${PYTHONPATH:+:\$PYTHONPATH}"
 if [ ${quoted_compile_cache} != '' ]; then
     mkdir -p ${quoted_compile_cache}
@@ -200,6 +218,7 @@ colabfold_batch_af3_chainwise.py \\
     $args \\
     msa_in/ \\
     raw/
+${prune_cmds}
 
 while IFS= read -r id; do
     mapfile -t ranked_structures < <(find raw -maxdepth 1 -type f -name "\${id}_rank_*.${structure_ext}" | sort)
@@ -214,46 +233,10 @@ while IFS= read -r id; do
         echo "COLABFOLD2_INFERENCE_BATCH produced no confidence JSON files for \${id}" >&2
         exit 1
     fi
-
-    extract_metrics.py --name "\$id" \\
-        --colabfold_metrics_files "\${score_files[@]}" \\
-        --structs "\${ranked_structures[@]}"
-
-    msa_file=\$(find raw -maxdepth 1 -type f -name "\${id}.a3m" -print -quit)
-    if [[ -f "msa_in/\${id}.json" ]]; then
-        # The AF3 MSA JSON is the merged MSA the model consumed and names every
-        # chain copy, so the coverage columns expand and order exactly; the a3m
-        # ColabFold writes back out collapses copies into a cardinality header.
-        # It also carries the entity map the report's colouring needs.
-        if extract_metrics.py --name "\$id" --af3_msa_json "msa_in/\${id}.json" --structure "\${ranked_structures[0]}"; then
-            mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
-        else
-            extraction_status=\$?
-            if [[ "\$extraction_status" -eq 2 || "\$extraction_status" -eq 3 ]]; then
-                touch "\${id}_colabfold2_msa.tsv"
-            else
-                echo "COLABFOLD2_INFERENCE_BATCH could not extract the MSA coverage" >&2
-                exit "\$extraction_status"
-            fi
-        fi
-    elif [[ -n "\$msa_file" ]]; then
-        extract_metrics.py --name "\$id" --paired_a3m "\$msa_file"
-        mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
-    else
-        touch "\${id}_colabfold2_msa.tsv"
-    fi
-
-    for metric in 1_pae ptm iptm ipsae chainwise chainwise_ipsae plddt; do
-        [ -f "\${id}_\${metric}.tsv" ] || touch "\${id}_\${metric}.tsv"
-    done
-    # Entity colouring needs declared chain ids; FASTA and a3m inputs have
-    # none, and the prediction wrapper only writes the map for inputs that
-    # declare them.
-    if [[ ! -f "\${id}_entities.json" ]]; then
-        printf '{"entities": []}\\n' > "\${id}_entities.json"
-    fi
-    cp "\${id}_plddt.tsv" "\${id}_confidence.tsv"
+${per_id_cmds}
 done < sample_ids.txt
+${post_loop_cmds}
+${raw_cleanup_cmds}
 
 cat <<-END_VERSIONS > versions.yml
 "${task.process}":
@@ -267,31 +250,40 @@ END_VERSIONS
     stub:
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
     def stub_metas = batchMetaList(batch_meta)
+    def stub_ids = stub_metas.collect { meta -> sanitise(meta.id) }
+    def stub_id_literals = stub_ids.collect { "'${it}'" }.join(', ')
     def stub_commands = stub_metas.collect { meta -> def sid = sanitise(meta.id); """
-    touch "${sid}_colabfold2.${structure_ext}"
-    touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
-    touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
-    touch "${sid}_colabfold2_msa.tsv"
-    touch "${sid}_1_pae.tsv"
-    touch "${sid}_ptm.tsv"
-    touch "${sid}_iptm.tsv"
-    touch "${sid}_ipsae.tsv"
-    touch "${sid}_chainwise.tsv"
-    touch "${sid}_chainwise_ipsae.tsv"
-    touch "${sid}_plddt.tsv"
-    touch "${sid}_confidence.tsv"
-    printf '{"entities": []}\\n' > "${sid}_entities.json"
-    """ }.join('\n')
+touch "${sid}_colabfold2.${structure_ext}"
+touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
+touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
+touch "raw/${sid}.a3m"
+""" }.join('\n')
     """
-    mkdir raw
+mkdir raw
 ${stub_commands}
+python3 - <<'PACK_STORES'
+import gzip
+import json
 
-    cat <<-END_VERSIONS > versions.yml
-    "${task.process}":
-        colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
-        colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
-        alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
-        jax: \$(python3 -c 'import jax; print(jax.__version__)' 2>/dev/null || echo unknown)
-    END_VERSIONS
+sample_ids = [${stub_id_literals}]
+first = sample_ids[0]
+with open(first + "_colabfold2_metrics.jsonl.gz", "wb") as raw_out:
+    # mtime=0 keeps the store byte-identical across runs, so snapshot md5s stay stable
+    with gzip.GzipFile(fileobj=raw_out, mode="wb", mtime=0) as out:
+        for sample_id in sample_ids:
+            record = {"sample_id": sample_id, "rank": 1, "metric": "ptm", "chain_pair": None, "value": 1.0}
+            out.write((json.dumps(record) + "\\n").encode())
+with open(first + "_colabfold2_metrics.npz", "wb") as out:
+    # An empty-member array store: the zip of no .npy members.
+    out.write(b"PK\\x05\\x06" + b"\\x00" * 18)
+PACK_STORES
+cat <<-END_VERSIONS > versions.yml
+"${task.process}":
+    colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("colabfold"))' 2>/dev/null || echo unknown)
+    colabfold_commit: 38683c21700408b6a29cf395e8ef07cf109fcb91
+    alphafold3_colabfold: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("alphafold3-colabfold"))' 2>/dev/null || echo unknown)
+    jax: \$(python3 -c 'import importlib.metadata; print(importlib.metadata.version("jax"))' 2>/dev/null || echo unknown)
+END_VERSIONS
     """
+
 }

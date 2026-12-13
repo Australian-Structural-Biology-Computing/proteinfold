@@ -1,7 +1,27 @@
-import importlib.util
 import re
-import numpy as np
-bio_is_installed = importlib.util.find_spec("Bio") is not None
+
+# Biopython's PDB parser needs numpy as well, so a bare find_spec check is
+# not enough: probe the import the parser will actually perform.
+try:
+    from Bio import PDB as _bio_pdb  # noqa: F401
+    bio_is_installed = True
+except Exception:
+    bio_is_installed = False
+
+
+def _round2(values):
+    """Round pLDDT values to 2 decimals, numpy-style when available.
+
+    numpy is optional here: the CI hosts that run the packing tests have no
+    numpy, so the pure-Python fallback keeps the metric-packing path (and
+    the raw-file pLDDT parser) importable - the rounding matches
+    numpy's half-to-even behaviour for typical b-factor values.
+    """
+    try:
+        import numpy as np
+    except ImportError:
+        return [round(float(value), 2) for value in values]
+    return [float(value) for value in np.round(np.asarray(values, dtype=float), 2)]
 
 
 def infer_model_seed(file_path):
@@ -54,8 +74,7 @@ def plddt_from_struct_b_factor_adhoc(struct_file):
         res_plddt = _convert_plddt_to_100(res_plddt)
         res_plddts.append(res_plddt)
 
-    res_plddts = np.array(res_plddts)
-    res_plddts = np.round(res_plddts, 2)
+    res_plddts = _round2(res_plddts)
 
     return res_plddts
 
@@ -111,8 +130,7 @@ def plddt_from_struct_b_factor_biopython(struct_file):
                 res_plddts.append(res_plddt)
 #                plddt_tot += res_plddt
 
-    res_plddts = np.array(res_plddts)
-    res_plddts = np.round(res_plddts, 2)
+    res_plddts = _round2(res_plddts)
 
     return res_plddts
 

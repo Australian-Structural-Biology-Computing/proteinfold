@@ -14,12 +14,23 @@ nextflow_process {
         def commands = [
             'colabfold_batch': '#!/bin/bash\nexit 0\n',
             'python3': '#!/bin/bash\nprintf "mock\\n"\n',
-            'extract_metrics.py': '#!/bin/bash\ntouch sample_msa.tsv\n',
             'colabfold_batch_af3_chainwise.py': '''#!/bin/bash
 printf '%s\\n' "$@" > raw/cache-args.txt
 printf '%s' "${JAX_COMPILATION_CACHE_DIR-}" > raw/cache-env.txt
 cp cache-bind.txt cache-launch-dir.txt raw/
-touch raw/sample_rank_001.pdb raw/sample_scores_rank_001.json raw/sample.a3m
+# Write the outputs under colabfold's real naming convention: one
+# structure and scores file per rank, named
+# <id>_rank_001_<model>_seed_000_sample_0.<ext> (the extension follows
+# the backend: the alphafold2 backends write PDB, the AF3-family mmCIF).
+model=alphafold2
+prev=''
+for a in "$@"; do
+    [ "$prev" = "--model-type" ] && model="$a"
+    prev="$a"
+done
+case "$model" in alphafold2*) ext=pdb ;; *) ext=cif ;; esac
+touch "raw/sample_rank_001_${model}_seed_000_sample_0.${ext}" \
+    "raw/sample_scores_rank_001_${model}_seed_000_sample_0.json" raw/sample.a3m
 '''
         ]
         commands.each { name, text ->
