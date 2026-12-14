@@ -42,8 +42,8 @@ When benchmark rows exist, MultiQC shows the highest-median-TM method in an expa
 | `run_id`                                                  | Nextflow session ID.                                                                                                                                |
 | `method_id`                                               | SHA-256 identifier derived from mode, weights label, and MSA-type label.                                                                            |
 | `configuration_id`                                        | SHA-256 identifier derived from the method ID and recorded settings, including the requested seed. Also used in the JSON output path.               |
-| `weights_id`, `msa_type`                                  | Reporting labels for weights and MSA input type, such as `query_only`, `hmmer`, or `mmseqs2`. Labels describe inputs; they do not change inference. |
-| `seed`, `selection_rule`                                  | Requested seed, when supplied, and `model_selected_top_rank`. Backend support determines whether the requested seed is applied.                     |
+| `weights_id`, `msa_type`                                  | Weight label and MSA input type. Without an explicit label, the prediction's existing MSA-source metadata is used. Labels do not change inference. |
+| `seed`, `selection_rule`                                  | Requested seed, when supplied, and `model_selected_top_rank`. MultiQC displays `No seed` when none was explicitly requested.                       |
 | `execution_status`, `evaluation_status`, `failure_reason` | Outcome and reason, as described below.                                                                                                             |
 | `scoring_scope`                                           | Currently `single_chain`, including rows whose structures are unsupported.                                                                          |
 | `reference_residues`, `model_residues`                    | Protein-residue counts in the respective input coordinate structures.                                                                               |
@@ -55,7 +55,7 @@ When benchmark rows exist, MultiQC shows the highest-median-TM method in an expa
 | `ost_version`                                             | OpenStructure version when an alignment/comparison result is available.                                                                             |
 | `settings_json`                                           | Recorded configuration settings as a JSON object inside a quoted CSV cell. Read with a CSV parser, not by splitting on commas.                      |
 
-Unavailable values are empty in CSV and `null` in JSON; zero is preserved. See [usage](usage.md#full-samplesheet) for setting reporting labels.
+Unavailable values are empty in CSV and `null` in JSON; numeric zero and seed zero are preserved. The CSV contains raw observations without aggregate statistics, GPU-time measurements, or accuracy-per-cost calculations. See [benchmark input labels](usage.md#full-samplesheet) for setting reporting labels. Weights labels are not weight-file checksums.
 
 #### Configuration identity
 

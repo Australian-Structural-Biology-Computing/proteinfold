@@ -78,13 +78,16 @@ nextflow_workflow {
 
             def methods = multiqcFiles['proteinfold_benchmark_methods_mqc.json']
             assert methods.id == 'proteinfold_benchmark_methods'
+            assert methods.section_name == 'Benchmark to reference structure'
             assert methods.plot_type == 'html'
             assert methods.data.contains('<strong>paired</strong>')
+            assert methods.data.contains('<th>Requested seed</th>')
             assert methods.benchmark_data.keySet() == ['paired', 'paired__benchmark_1'] as Set
             def method = methods.benchmark_data['paired__benchmark_1']
             assert method.method == 'openfold3'
             assert method.msa_strategy == 'mmseqs'
             assert method.valid_seeds == 4
+            assert method.requested_seeds == '0, 1, 2, 3'
             assert method.residues == '18 / 20'
             assert method.reference_coverage == 0.9
             assert [method.tm_median, method.tm_mean, method.tm_min, method.tm_max] == [0.5, 0.5, 0.2, 0.8]
@@ -93,6 +96,8 @@ nextflow_workflow {
 
             def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
             assert distribution.id == 'proteinfold_benchmark_tm_distribution'
+            assert distribution.section_name == 'TM-score distribution to reference'
+            assert distribution.pconfig.title == 'TM-score to reference by prediction method'
             assert distribution.plot_type == 'box'
             assert distribution.data['openfold3 [mmseqs]'] == [0.2, 0.4, 0.6, 0.8]
             assert distribution.pconfig.boxpoints == 'all'
