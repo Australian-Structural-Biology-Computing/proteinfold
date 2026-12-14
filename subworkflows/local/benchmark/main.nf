@@ -162,11 +162,15 @@ workflow BENCHMARK {
                     def lddt = benchmarkStats(seeds*.lddt)
                     def scored = seeds*.scored_residues.findAll { value -> value instanceof Number }.collect { value -> value as int }
                     def references = seeds*.reference_residues.findAll { value -> value instanceof Number }.collect { value -> value as int }.unique()
+                    def requestedSeeds = seeds.collect { row ->
+                        row.seed == null ? 'No seed' : row.seed.toString()
+                    }.unique().sort()
                     def scoredRange = scored ? (scored.min() == scored.max() ? "${scored[0]}" : "${scored.min()}–${scored.max()}") : 'unknown'
                     def referenceRange = references ? references.join('–') : 'unknown'
                     [
                         sample: key[0], method: key[1], msa_strategy: key[2],
-                        valid_seeds: seeds.size(), residues: "${scoredRange} / ${referenceRange}",
+                        valid_seeds: seeds.size(), requested_seeds: requestedSeeds.join(', '),
+                        residues: "${scoredRange} / ${referenceRange}",
                         reference_coverage: seeds*.reference_coverage.sum() / seeds.size(),
                         tm_median: tm.median, tm_mean: tm.mean, tm_min: tm.min, tm_max: tm.max,
                         lddt_median: lddt.median, lddt_mean: lddt.mean, lddt_min: lddt.min, lddt_max: lddt.max,
@@ -189,7 +193,7 @@ workflow BENCHMARK {
                     // Means and ranges are method-specific and would be misleading on a tied parent row.
                     parent += [
                         msa_strategy: winners*.msa_strategy.unique().join(' = '), valid_seeds: null,
-                        residues: 'See method rows', reference_coverage: null,
+                        requested_seeds: 'See method rows', residues: 'See method rows', reference_coverage: null,
                         tm_mean: null, tm_min: null, tm_max: null,
                         lddt_median: null, lddt_mean: null, lddt_min: null, lddt_max: null,
                         weights: null, configuration_ids: [],
@@ -201,10 +205,10 @@ workflow BENCHMARK {
                 html << '<details style="margin:.5em 0;border:1px solid #ddd;border-radius:.3em;padding:.55em .75em">'
                 html << "<summary style=\"cursor:pointer\"><strong>${benchmarkHtmlEscape(sample)}</strong> &mdash; ${benchmarkHtmlEscape(winnerNames)}; median TM-score ${benchmarkHtmlScore(parent.tm_median, 'tm')}</summary>"
                 html << '<div class="table-responsive" style="margin-top:.75em"><table class="table table-sm table-hover"><thead><tr>'
-                html << '<th>Method</th><th>MSA</th><th>Seeds</th><th>Scored / reference</th><th>Coverage</th><th>TM median</th><th>TM mean</th><th>TM min</th><th>TM max</th><th>lDDT median</th><th>lDDT mean</th><th>Details</th></tr></thead><tbody>'
+                html << '<th>Method</th><th>MSA</th><th>Runs</th><th>Requested seed</th><th>Scored / reference</th><th>Coverage</th><th>TM median</th><th>TM mean</th><th>TM min</th><th>TM max</th><th>lDDT median</th><th>lDDT mean</th><th>Details</th></tr></thead><tbody>'
                 ordered.each { row ->
                     html << '<tr>'
-                    html << "<td>${benchmarkHtmlEscape(row.method)}</td><td>${benchmarkHtmlEscape(row.msa_strategy)}</td><td>${row.valid_seeds}</td><td>${benchmarkHtmlEscape(row.residues)}</td>"
+                    html << "<td>${benchmarkHtmlEscape(row.method)}</td><td>${benchmarkHtmlEscape(row.msa_strategy)}</td><td>${row.valid_seeds}</td><td>${benchmarkHtmlEscape(row.requested_seeds)}</td><td>${benchmarkHtmlEscape(row.residues)}</td>"
                     html << "<td>${benchmarkHtmlNumber(row.reference_coverage)}</td><td>${benchmarkHtmlScore(row.tm_median, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_mean, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_min, 'tm')}</td><td>${benchmarkHtmlScore(row.tm_max, 'tm')}</td>"
                     html << "<td>${benchmarkHtmlScore(row.lddt_median, 'lddt')}</td><td>${benchmarkHtmlScore(row.lddt_mean, 'lddt')}</td>"
                     def configurationIds = row.configuration_ids.collect { id -> "<code>${benchmarkHtmlEscape(id)}</code>" }.join('<br>')
@@ -215,8 +219,8 @@ workflow BENCHMARK {
             html << '</div>'
             def content = [
                 id: 'proteinfold_benchmark_methods',
-                section_name: 'Benchmark method scores',
-                description: 'Each sample shows the method with the highest median TM-score. Expand the sample to compare methods. Statistics include only seeds with at least 80% reference coverage.',
+                section_name: 'Benchmark to reference structure',
+                description: 'Each sample shows the method with the highest median TM-score against its reference structure. Expand the sample to compare methods. Statistics include only benchmark runs with at least 80% reference coverage.',
                 plot_type: 'html',
                 data: html.toString(),
                 benchmark_data: data,
@@ -234,11 +238,11 @@ workflow BENCHMARK {
             }
             def content = [
                 id: 'proteinfold_benchmark_tm_distribution',
-                section_name: 'TM-score distribution',
-                description: 'Each point is one seed with at least 80% reference coverage. Boxes aggregate all valid samples and seeds for each method.',
+                section_name: 'TM-score distribution to reference',
+                description: 'Each point is one benchmark result against a reference structure with at least 80% reference coverage. Boxes aggregate all valid samples and runs for each method.',
                 plot_type: 'box',
                 pconfig: [
-                    id: 'proteinfold_benchmark_tm_boxplot', title: 'TM-score by prediction method',
+                    id: 'proteinfold_benchmark_tm_boxplot', title: 'TM-score to reference by prediction method',
                     xlab: 'TM-score', xmin: 0, xmax: 1, sort_by_median: true, boxpoints: 'all',
                     x_bands: [
                         [from_: 0, to: 0.3, color: '#d73027', opacity: 0.12],
