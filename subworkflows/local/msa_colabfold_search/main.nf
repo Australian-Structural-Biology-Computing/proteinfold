@@ -11,13 +11,9 @@
 
 include { TO_COLABFOLD_FASTA } from '../../../modules/local/to_colabfold_fasta'
 include { MERGE_ALPHAFOLD3_MSA               } from '../../../modules/local/merge_alphafold3_msa'
-include { batchMergeInputs                   } from '../utils_nfcore_proteinfold_pipeline'
+include { batchMergeInputs; batchInputs      } from '../utils_nfcore_proteinfold_pipeline'
 include { MMSEQS_COLABFOLDSEARCH_BATCH       } from '../../../modules/local/mmseqs_colabfoldsearch'
 include { MSA_CACHE_LOOKUP                   } from '../../../modules/local/msa_cache_lookup'
-
-def sanitise(id) {
-    (id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
-}
 
 
 workflow MSA_COLABFOLD_SEARCH {
@@ -77,21 +73,7 @@ workflow MSA_COLABFOLD_SEARCH {
     // colon-delimited FASTA holding exactly one record whose header is the
     // sample id, so a batch is a plain concatenation and colabfold_search
     // names every result after its record header.
-    ch_batches = ch_search_input
-        .map { meta, csv -> [meta.id, meta, csv] }
-        .collect(flat: false)
-        .flatMap { rows ->
-            // Private copies: the collected rows travel through nextflow
-            // operators that may share buffers across concurrent consumers.
-            def sorted = new ArrayList(rows).sort { a, b -> a[0] <=> b[0] }
-            def ids = sorted.collect { row -> row[0] }
-            if (ids.toSet().size() != ids.size()) error("Duplicate sample IDs are not allowed")
-            def effective_batch_size = batch_size == -1 ? Math.max(1, sorted.size()) : batch_size
-            sorted.collate(effective_batch_size).collect { batch ->
-                [new ArrayList(batch.collect { item -> item[1] }), new ArrayList(batch.collect { item -> item[2] })]
-            }
-        }
-    MMSEQS_COLABFOLDSEARCH_BATCH(ch_batches, ch_colabfold_db, ch_uniref30, cache_dir)
+    MMSEQS_COLABFOLDSEARCH_BATCH(batchInputs(ch_search_input, batch_size), ch_colabfold_db, ch_uniref30, cache_dir)
     ch_generated_json = MMSEQS_COLABFOLDSEARCH_BATCH.out.json
         .flatMap { batch_meta, files ->
             def batch_files = files instanceof List ? files : [files]
@@ -133,7 +115,7 @@ workflow MSA_COLABFOLD_SEARCH {
             def list = new ArrayList(files instanceof List ? files : [files])
             list.collect { file ->
                 def sid = file.name.replaceAll(/\.json$/, '')
-                def meta = batch_meta.find { sanitise(it.id) == sid }
+                def meta = batch_meta.find { it.id == sid }
                 meta == null ? error("Merged MSA JSON ${file.name} does not match any sample in the batch") : [meta, file]
             }
         }

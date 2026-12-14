@@ -26,57 +26,7 @@ include { ALPHAFOLD3_JSON_TO_COLABFOLD_A3M   } from '../modules/local/af3_msa_js
 include { MSA_COLABFOLD_SEARCH } from '../subworkflows/local/msa_colabfold_search'
 include { MSA_ALPHAFOLD2       } from '../subworkflows/local/msa_alphafold2'
 include { MSA_ALPHAFOLD3       } from '../subworkflows/local/msa_alphafold3'
-include { collectMultiqcMetrics; modeChannel } from '../subworkflows/local/utils_nfcore_proteinfold_pipeline'
-
-
-// Mirrors colabfold's safe_filename: colabfold_batch sanitises query/job
-// names to [A-Za-z0-9_.-], so output files are prefixed with the sanitised
-// sample id rather than the raw one.
-def safeColabfoldName(name) {
-    (name as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
-}
-
-// Map a file produced by COLABFOLD2_INFERENCE_BATCH to its sample by matching
-// the longest sanitised sample-id prefix (sample ids may be prefixes of one
-// another).
-def matchBatchSample(batch_metas, filename) {
-    // The batch lists travel through nextflow operators that may share or
-    // reuse their buffers across concurrent consumers; iterate over private
-    // copies so a concurrent structural modification cannot break the pass.
-    def ids = new ArrayList(batch_metas).collect { safeColabfoldName(it.id) }.sort { -it.length() }
-    def id = ids.find { filename.startsWith(it + '_') || filename.startsWith(it + '.') }
-    if (id == null) {
-        error("COLABFOLD2_INFERENCE_BATCH produced file '${filename}' that does not match any sample in the batch (${ids.join(', ')})")
-    }
-    return new ArrayList(batch_metas).find { safeColabfoldName(it.id) == id }
-}
-
-// One file per sample: emit [meta, file] tuples.
-def splitBatchSingleFiles(out_channel) {
-    out_channel.flatMap { batch_meta, files ->
-        def list = files instanceof List ? files : [files]
-        list.collect { file -> [matchBatchSample(batch_meta, file.name), file] }
-    }
-}
-
-// Several files per sample (ranked structures, score JSONs): emit [meta, [files]] sorted by rank.
-def splitBatchGroupedFiles(out_channel) {
-    out_channel.flatMap { batch_meta, files ->
-        def list = files instanceof List ? files : [files]
-        def grouped = list
-            .collect { file -> [matchBatchSample(batch_meta, file.name), file] }
-            .groupBy { it[0] }
-        // Private copy: the batch metadata list is shared across concurrent
-        // consumers of the same task output.
-        new ArrayList(batch_meta).collect { meta ->
-            def sample_files = (grouped[meta] ?: []).collect { it[1] }.sort { file ->
-                def matcher = file.name =~ /_rank_(\d+)_/
-                matcher.find() ? matcher.group(1).toInteger() : Integer.MAX_VALUE
-            }
-            [meta, sample_files]
-        }
-    }
-}
+include { collectMultiqcMetrics; modeChannel; batchInputs; splitBatchSingleFiles; splitBatchGroupedFiles } from '../subworkflows/local/utils_nfcore_proteinfold_pipeline'
 
 // Normalise the batch process outputs into the per-sample channel map the
 // single-sample dispatch produces.
@@ -98,10 +48,10 @@ def splitBatchOutputs(out) {
         // a suffix test would also drop the per-sample ipSAE of a sample
         // whose id itself ends in '_chainwise'.
         ipsaes              : splitBatchSingleFiles(out.ipsaes)
-            .filter { meta, file -> file.name != "${safeColabfoldName(meta.id)}_chainwise_ipsae.tsv" },
+            .filter { meta, file -> file.name != "${meta.id}_chainwise_ipsae.tsv" },
         chainwise           : splitBatchSingleFiles(out.chainwise),
         chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes)
-            .filter { meta, file -> file.name == "${safeColabfoldName(meta.id)}_chainwise_ipsae.tsv" },
+            .filter { meta, file -> file.name == "${meta.id}_chainwise_ipsae.tsv" },
         confidence          : splitBatchSingleFiles(out.confidence),
         plddt               : splitBatchSingleFiles(out.plddt),
         scores              : splitBatchGroupedFiles(out.scores),
@@ -114,17 +64,9 @@ def splitBatchOutputs(out) {
 // invocation), sorted by id inside each group, and collated into batches of
 // --inference_batch_size (-1 = one batch of everything).
 def batchInferenceInputs(ch, inference_batch) {
-    ch
-        .map { meta, input, model_type, use_esm, dir ->
-            tuple("${model_type}|${use_esm}|${dir}", meta, input, model_type, use_esm, dir)
-        }
-        .groupTuple()
-        .flatMap { key, metas, inputs, model_types, use_esms, dirs ->
-            def sorted = [metas, inputs].transpose().sort { a, b -> (a[0].id as String) <=> (b[0].id as String) }
-            def effective = inference_batch == -1 ? Math.max(1, sorted.size()) : inference_batch
-            sorted.collate(effective).collect { batch ->
-                tuple(new ArrayList(batch*.getAt(0)), new ArrayList(batch*.getAt(1)), model_types[0], use_esms[0], dirs[0])
-            }
+    batchInputs(ch, inference_batch) { row -> "${row[2]}|${row[3]}|${row[4]}" }
+        .map { metas, inputs, model_types, use_esms, dirs ->
+            tuple(metas, inputs, model_types[0], use_esms[0], dirs[0])
         }
 }
 

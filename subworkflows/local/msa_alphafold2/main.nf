@@ -15,11 +15,6 @@ include { RUN_ALPHAFOLD2_MSA           } from '../../../modules/local/run_alphaf
 include { AF2_MSA_TO_COLABFOLD_JSON    } from '../../../modules/local/af2_msa_to_colabfold_json'
 include { batchMergeInputs             } from '../utils_nfcore_proteinfold_pipeline'
 
-def sanitise(id) {
-    (id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
-}
-
-
 workflow MSA_ALPHAFOLD2 {
 
     take:
@@ -116,7 +111,7 @@ workflow MSA_ALPHAFOLD2 {
             def list = new ArrayList(files instanceof List ? files : [files])
             list.collect { file ->
                 def sid = file.name.replaceAll(/\.json$/, '')
-                def meta = batch_meta.find { sanitise(it.id) == sid }
+                def meta = batch_meta.find { it.id == sid }
                 meta == null ? error("Merged MSA JSON ${file.name} does not match any sample in the batch") : [meta, file]
             }
         }

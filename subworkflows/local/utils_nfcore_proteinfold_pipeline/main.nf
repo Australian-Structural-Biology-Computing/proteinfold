@@ -18,7 +18,17 @@ include { UTILS_NFCORE_PIPELINE     } from '../../nf-core/utils_nfcore_pipeline'
 include { UTILS_NEXTFLOW_PIPELINE   } from '../../nf-core/utils_nextflow_pipeline'
 include { logColours                } from '../../nf-core/utils_nfcore_pipeline'
 
-def sanitise(id) {
+//
+// Sample IDs are sanitised exactly once, at ingestion, to colabfold's
+// safe_filename alphabet [A-Za-z0-9_.-]: colabfold_batch names every query
+// and output after the sanitised sample id, so sanitising on arrival makes
+// meta.id directly usable as a file-name component everywhere downstream.
+// No other code path may sanitise or re-validate: meta.id is trusted from
+// here on. Two raw IDs that sanitise to the same value would collide inside
+// colabfold's job naming anyway, so they are rejected at ingestion rather
+// than silently merging downstream.
+//
+def sanitiseSampleId(id) {
     (id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
 }
 
@@ -117,6 +127,10 @@ ${colors.purple}  nf-core/proteinfold ${workflow.manifest.version}${colors.reset
     if (sample_ids.size() != sample_ids.toSet().size()) {
         error("Duplicate sample IDs are not allowed: ${sample_ids}")
     }
+    def sanitised_ids = sample_ids.collect { sanitiseSampleId(it) }
+    if (sanitised_ids.size() != sanitised_ids.toSet().size()) {
+        error("Sample IDs collide after sanitisation to colabfold's job-name alphabet [A-Za-z0-9_.-]: ${sample_ids}")
+    }
     ch_samplesheet = channel.fromList(sample_entries)
 
     ch_samplesheet = ch_samplesheet
@@ -126,7 +140,7 @@ ${colors.purple}  nf-core/proteinfold ${workflow.manifest.version}${colors.reset
             def msa = item.size() > 2 ? item[2] : null
             // This mapping supports legacy samplesheets that use 'sequence' as metadata.
             // If meta.id is missing or empty, meta.sequence is used as the identifier.
-            def identifier = meta.id ? meta.id : meta.sequence
+            def identifier = sanitiseSampleId(meta.id ? meta.id : meta.sequence)
             def normalized_meta = [id: identifier]
             if (meta.msa_type) normalized_meta.msa_type = meta.msa_type
             if (meta.reference) {
@@ -158,7 +172,7 @@ ${colors.purple}  nf-core/proteinfold ${workflow.manifest.version}${colors.reset
                 [ "${cleanHeader(sample_id.toString())}_${cleanHeader(item["header"])}.fa", ">" + cleanHeader(item["header"]) + '\n' +item["sequence"] ]
             }
             .map {
-                file -> [[id: file.baseName], file]
+                file -> [[id: sanitiseSampleId(file.baseName)], file]
             }
             .set { ch_samplesheet }
     }
@@ -259,30 +273,96 @@ def batchTag(batch_metas) {
     return "batch_${ids[0]}_${ids[1]}_${ids[2]}+${ids.size() - 3}more"
 }
 
+//
+// Group a per-sample channel into batch tuples shared by every batched
+// process. Rows are [meta, value...] tuples; the optional `key` closure
+// receives a row and returns the grouping key (samples with different keys
+// never share a batch -- e.g. inference groups by model type and weights
+// directory). Rows are sorted by meta.id inside each batch so tasks are
+// deterministic, and a batch size of -1 collapses the run into a single
+// batch. Emits [List<Map> metas, List values...] with one values list per
+// row slot. Value order inside each list matches the meta order, but batched
+// outputs are matched back to samples by file name (see matchBatchSample),
+// never by position.
+//
+def batchInputs(ch, batch_size, Closure key = null) {
+    if (batch_size == 0 || batch_size < -1) {
+        error("Batch size must be -1 or a positive integer, got ${batch_size}")
+    }
+    return ch
+        // Private copies: rows travel through nextflow operators that may
+        // share buffers across concurrent consumers.
+        .map { row -> [key != null ? key(row) : ''] + new ArrayList(row) }
+        .groupTuple()
+        .flatMap { batched ->
+            def width = batched.size() - 1
+            def n = batched[1].size()
+            def rows = new ArrayList((0..<n).collect { i -> (0..<width).collect { j -> batched[j + 1][i] } })
+            def sorted = rows.sort { a, b -> (a[0].id as String) <=> (b[0].id as String) }
+            def effective = batch_size == -1 ? Math.max(1, sorted.size()) : batch_size
+            sorted.collate(effective).collect { batch ->
+                (0..<width).collect { j -> new ArrayList(batch.collect { row -> row[j] }) }
+            }
+        }
+}
+
 def batchMergeInputs(ch_merge_input, analysis_batch) {
     // rows: [meta, searched MSA JSON, original input JSON]. One task per
     // analysis batch merges every row; samples that share an input file
     // stage it once and address it through the manifest.
-    if (analysis_batch == 0 || analysis_batch < -1) {
-        error("Analysis batch size must be -1 or a positive integer, got ${analysis_batch}")
-    }
-    return ch_merge_input
-        .collect(flat: false)
-        .filter { rows -> !rows.isEmpty() }
-        .flatMap { rows ->
-            def sorted = new ArrayList(rows).sort { a, b -> (a[0].id as String) <=> (b[0].id as String) }
-            def effective = analysis_batch == -1 ? Math.max(1, sorted.size()) : analysis_batch
-            sorted.collate(effective).collect { batch ->
-                def originals = batch.collect { it[2] }.unique { it.toString() }
-                if (originals.collect { it.name }.toSet().size() != originals.size()) {
-                    error("Samples in one merge batch share input file names; rename them or run with --msa_batch_size 1")
-                }
-                def manifest = batch.collect { meta, msa_json, original_json ->
-                    "${sanitise(meta.id)}\t${msa_json.name}\t${original_json.name}"
-                }.join('\n')
-                [new ArrayList(batch.collect { it[0] }), new ArrayList(batch.collect { it[1] }), originals, manifest]
+    return batchInputs(ch_merge_input, analysis_batch)
+        .map { metas, msa_jsons, originals ->
+            def unique_originals = new ArrayList(originals).unique { it.toString() }
+            if (unique_originals.collect { it.name }.toSet().size() != unique_originals.size()) {
+                error("Samples in one merge batch share input file names; rename them or run with --msa_batch_size 1")
             }
+            def manifest = [metas, msa_jsons, originals]
+                .transpose()
+                .collect { meta, msa_json, original_json -> "${meta.id}\t${msa_json.name}\t${original_json.name}" }
+                .join('\n')
+            [new ArrayList(metas), new ArrayList(msa_jsons), unique_originals, manifest]
         }
+}
+
+//
+// Map a batch-produced file to its sample by matching the longest meta.id
+// prefix (sample ids may be prefixes of one another, and batched tools name
+// outputs after the sample id).
+//
+def matchBatchSample(batch_metas, filename) {
+    def ids = new ArrayList(batch_metas).collect { it.id as String }.sort { -it.length() }
+    def id = ids.find { filename.startsWith(it + '_') || filename.startsWith(it + '.') }
+    if (id == null) {
+        error("Batch output file '${filename}' does not match any sample in the batch (${ids.join(', ')})")
+    }
+    return new ArrayList(batch_metas).find { (it.id as String) == id }
+}
+
+// One file per sample: emit [meta, file] tuples.
+def splitBatchSingleFiles(out_channel) {
+    out_channel.flatMap { batch_meta, files ->
+        def list = files instanceof List ? files : [files]
+        list.collect { file -> [matchBatchSample(batch_meta, file.name), file] }
+    }
+}
+
+// Several files per sample (ranked structures, score JSONs): emit [meta, [files]] sorted by rank.
+def splitBatchGroupedFiles(out_channel) {
+    out_channel.flatMap { batch_meta, files ->
+        def list = files instanceof List ? files : [files]
+        def grouped = list
+            .collect { file -> [matchBatchSample(batch_meta, file.name), file] }
+            .groupBy { it[0] }
+        // Private copy: the batch metadata list is shared across concurrent
+        // consumers of the same task output.
+        new ArrayList(batch_meta).collect { meta ->
+            def sample_files = (grouped[meta] ?: []).collect { it[1] }.sort { file ->
+                def matcher = file.name =~ /_rank_(\d+)_/
+                matcher.find() ? matcher.group(1).toInteger() : Integer.MAX_VALUE
+            }
+            [meta, sample_files]
+        }
+    }
 }
 
 def collectMultiqcMetrics(metric_channels) {
