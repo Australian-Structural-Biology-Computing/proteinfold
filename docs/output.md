@@ -36,24 +36,24 @@ When benchmark rows exist, MultiQC shows the highest-median-TM method in an expa
 
 #### CSV columns
 
-| Columns                                                   | Meaning                                                                                                                                             |
-| --------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `sample`, `mode`                                          | Sample ID and public prediction mode.                                                                                                               |
-| `run_id`                                                  | Nextflow session ID.                                                                                                                                |
-| `method_id`                                               | SHA-256 identifier derived from mode, weights label, and MSA-type label.                                                                            |
-| `configuration_id`                                        | SHA-256 identifier derived from the method ID and recorded settings, including the requested seed. Also used in the JSON output path.               |
+| Columns                                                   | Meaning                                                                                                                                            |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `sample`, `mode`                                          | Sample ID and public prediction mode.                                                                                                              |
+| `run_id`                                                  | Nextflow session ID.                                                                                                                               |
+| `method_id`                                               | SHA-256 identifier derived from mode, weights label, and MSA-type label.                                                                           |
+| `configuration_id`                                        | SHA-256 identifier derived from the method ID and recorded settings, including the requested seed. Also used in the JSON output path.              |
 | `weights_id`, `msa_type`                                  | Weight label and MSA input type. Without an explicit label, the prediction's existing MSA-source metadata is used. Labels do not change inference. |
 | `seed`, `selection_rule`                                  | Requested seed, when supplied, and `model_selected_top_rank`. MultiQC displays `No seed` when none was explicitly requested.                       |
-| `execution_status`, `evaluation_status`, `failure_reason` | Outcome and reason, as described below.                                                                                                             |
-| `scoring_scope`                                           | Currently `single_chain`, including rows whose structures are unsupported.                                                                          |
-| `reference_residues`, `model_residues`                    | Protein-residue counts in the respective input coordinate structures.                                                                               |
-| `scored_residues`                                         | Number of aligned residue pairs retained for scoring; zero for unsupported inputs and blank when unavailable.                                       |
-| `reference_coverage`, `model_coverage`                    | Retained residue-pair count divided by the corresponding input residue count. Fractions from 0 to 1, not percentages.                               |
-| `lddt`, `tm_score`                                        | Scores from 0 to 1 on the retained structures. Blank unless evaluation is `scored`.                                                                 |
-| `mask_policy`                                             | `shared_sequence_aligned_residues_with_CA` when evaluation receives a structure.                                                                    |
-| `reference_sha256`, `model_sha256`, `mask_sha256`         | Content hashes of the input structures and residue mask, when available.                                                                            |
-| `ost_version`                                             | OpenStructure version when an alignment/comparison result is available.                                                                             |
-| `settings_json`                                           | Recorded configuration settings as a JSON object inside a quoted CSV cell. Read with a CSV parser, not by splitting on commas.                      |
+| `execution_status`, `evaluation_status`, `failure_reason` | Outcome and reason, as described below.                                                                                                            |
+| `scoring_scope`                                           | Currently `single_chain`, including rows whose structures are unsupported.                                                                         |
+| `reference_residues`, `model_residues`                    | Protein-residue counts in the respective input coordinate structures.                                                                              |
+| `scored_residues`                                         | Number of aligned residue pairs retained for scoring; zero for unsupported inputs and blank when unavailable.                                      |
+| `reference_coverage`, `model_coverage`                    | Retained residue-pair count divided by the corresponding input residue count. Fractions from 0 to 1, not percentages.                              |
+| `lddt`, `tm_score`                                        | Scores from 0 to 1 on the retained structures. Blank unless evaluation is `scored`.                                                                |
+| `mask_policy`                                             | `shared_sequence_aligned_residues_with_CA` when evaluation receives a structure.                                                                   |
+| `reference_sha256`, `model_sha256`, `mask_sha256`         | Content hashes of the input structures and residue mask, when available.                                                                           |
+| `ost_version`                                             | OpenStructure version when an alignment/comparison result is available.                                                                            |
+| `settings_json`                                           | Recorded configuration settings as a JSON object inside a quoted CSV cell. Read with a CSV parser, not by splitting on commas.                     |
 
 Unavailable values are empty in CSV and `null` in JSON; numeric zero and seed zero are preserved. The CSV contains raw observations without aggregate statistics, GPU-time measurements, or accuracy-per-cost calculations. See [benchmark input labels](usage.md#full-samplesheet) for setting reporting labels. Weights labels are not weight-file checksums.
 
