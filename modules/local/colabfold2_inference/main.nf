@@ -4,12 +4,6 @@ def shell_quote(name) {
     "'" + name.replace("'", "'\\''") + "'"
 }
 
-// Mirrors colabfold's safe_filename: colabfold_batch sanitises query/job
-// names to [A-Za-z0-9_.-] and names every output after the sanitised id.
-def sanitise(name) {
-    (name as String).replaceAll(/[^A-Za-z0-9_.-]/, '_')
-}
-
 // Normalise the batch metadata input to a list of sample maps. A bare map is
 // a valid single-sample batch, and since a Groovy Map is a Collection, it
 // must be wrapped before any collect() iterates its entries.
@@ -57,19 +51,18 @@ process COLABFOLD2_INFERENCE_BATCH {
 
     output:
     tuple val(batch_meta), path("*_colabfold2.*")              , emit: top_ranked_structures
-    tuple val(batch_meta), path("raw/*_rank_*.cif")            , optional: true, emit: structures_cif
-    tuple val(batch_meta), path("raw/*_rank_*.pdb")            , optional: true, emit: structures_pdb
+    tuple val(batch_meta), path("structures/*")                , emit: structures
     tuple val(batch_meta), path("*_colabfold2_msa.tsv")        , emit: msa
-    tuple val(batch_meta), path("*_entities.json")             , optional: true, emit: entities
-    tuple val(batch_meta), path("*_1_pae.tsv")                 , optional: true, emit: pae
-    tuple val(batch_meta), path("*_ptm.tsv")                   , optional: true, emit: ptms
-    tuple val(batch_meta), path("*_iptm.tsv")                  , optional: true, emit: iptms
-    tuple val(batch_meta), path("*_ipsae.tsv")                 , optional: true, emit: ipsaes
-    tuple val(batch_meta), path("*_chainwise.tsv")             , optional: true, emit: chainwise
-    tuple val(batch_meta), path("*_chainwise_ipsae.tsv")       , optional: true, emit: chainwise_ipsaes
+    tuple val(batch_meta), path("*_entities.json")             , emit: entities
+    tuple val(batch_meta), path("*_1_pae.tsv")                 , emit: pae
+    tuple val(batch_meta), path("*_ptm.tsv")                   , emit: ptms
+    tuple val(batch_meta), path("*_iptm.tsv")                  , emit: iptms
+    tuple val(batch_meta), path("*_ipsae.tsv")                 , emit: ipsaes
+    tuple val(batch_meta), path("*_chainwise.tsv")             , emit: chainwise
+    tuple val(batch_meta), path("*_chainwise_ipsae_store.tsv") , emit: chainwise_ipsaes
     tuple val(batch_meta), path("*_plddt.tsv")                 , emit: plddt
     tuple val(batch_meta), path("*_confidence.tsv")            , emit: confidence
-    tuple val(batch_meta), path("raw/*_scores_rank_*.json")    , optional: true, emit: scores
+    tuple val(batch_meta), path("raw/*_scores_rank_*.json")    , emit: scores
     path "raw/**"                                              , optional: true, emit: raw
     tuple val("${task.process}"), val('colabfold'), eval("python3 -c 'import importlib.metadata; print(importlib.metadata.version(\"colabfold\"))' 2>/dev/null || echo \"unknown\""), emit: versions_colabfold, topic: versions
     tuple val("${task.process}"), val('colabfold_commit'), val('38683c21700408b6a29cf395e8ef07cf109fcb91'), emit: versions_colabfold_commit, topic: versions
@@ -106,26 +99,17 @@ process COLABFOLD2_INFERENCE_BATCH {
     if (metas.size() != files.size()) {
         error("COLABFOLD2_INFERENCE_BATCH received ${metas.size()} sample metadata entries but ${files.size()} input files")
     }
-    // colabfold_batch sanitises job names to [A-Za-z0-9_.-]; stage every
-    // query under the sanitised sample id so outputs stay addressable.
-    def sample_ids = metas.collect { sanitise(it.id) }
-    if (sample_ids.toSet().size() != sample_ids.size()) {
-        error("COLABFOLD2_INFERENCE_BATCH received sample IDs that collide after colabfold job-name sanitisation: ${sample_ids}")
-    }
-    sample_ids.each { id ->
-        if (id =~ /[\t\n\r]/) {
-            error("Sample ID '${id}' contains characters that cannot be staged for batched inference")
-        }
-    }
+    // Sample ids are sanitised to colabfold's job-name alphabet and checked
+    // for collisions at ingestion, so each query stages directly under its
+    // sample id: colabfold_batch names every output after the job name,
+    // keeping the batch's outputs addressable per sample. Only the staged
+    // source name needs quoting (it is user-controlled).
     def stage_cmds = [metas, files].transpose().collect { meta, file ->
         def name = file.name
         def dot = name.lastIndexOf('.')
         def ext = dot >= 0 ? name.substring(dot) : ''
-        "cp -- ${shell_quote(name)} ${shell_quote("msa_in/${sanitise(meta.id)}${ext}")}"
+        "cp -- ${shell_quote(name)} msa_in/${meta.id}${ext}"
     }
-    // Quote once for the printf below; a heredoc here breaks under the
-    // template's uneven indentation (the indented terminator never closes).
-    def ids_content = sample_ids.collect { shell_quote(it) }.join(' ')
 
     """
 if ! command -v colabfold_batch >/dev/null 2>&1; then
@@ -138,7 +122,6 @@ if ! python3 -c 'import colabfold, colabfold.alphafold3.predict, jax'; then
 fi
 mkdir -p msa_in
 ${stage_cmds.join('\n')}
-printf '%s\\n' ${ids_content} > sample_ids.txt
 python3 - <<'PY'
 import glob, json, os, sys
 for path in sorted(glob.glob('msa_in/*.json')):
@@ -201,59 +184,8 @@ colabfold_batch_af3_chainwise.py \\
     msa_in/ \\
     raw/
 
-while IFS= read -r id; do
-    mapfile -t ranked_structures < <(find raw -maxdepth 1 -type f -name "\${id}_rank_*.${structure_ext}" | sort)
-    if (( \${#ranked_structures[@]} == 0 )); then
-        echo "COLABFOLD2_INFERENCE_BATCH produced no ranked structures for \${id}" >&2
-        exit 1
-    fi
-    cp "\${ranked_structures[0]}" "\${id}_colabfold2.${structure_ext}"
-
-    mapfile -t score_files < <(find raw -maxdepth 1 -type f -name "\${id}_scores_rank_*.json" | sort)
-    if (( \${#score_files[@]} == 0 )); then
-        echo "COLABFOLD2_INFERENCE_BATCH produced no confidence JSON files for \${id}" >&2
-        exit 1
-    fi
-
-    extract_metrics.py --name "\$id" \\
-        --colabfold_metrics_files "\${score_files[@]}" \\
-        --structs "\${ranked_structures[@]}"
-
-    msa_file=\$(find raw -maxdepth 1 -type f -name "\${id}.a3m" -print -quit)
-    if [[ -f "msa_in/\${id}.json" ]]; then
-        # The AF3 MSA JSON is the merged MSA the model consumed and names every
-        # chain copy, so the coverage columns expand and order exactly; the a3m
-        # ColabFold writes back out collapses copies into a cardinality header.
-        # It also carries the entity map the report's colouring needs.
-        if extract_metrics.py --name "\$id" --af3_msa_json "msa_in/\${id}.json" --structure "\${ranked_structures[0]}"; then
-            mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
-        else
-            extraction_status=\$?
-            if [[ "\$extraction_status" -eq 2 || "\$extraction_status" -eq 3 ]]; then
-                touch "\${id}_colabfold2_msa.tsv"
-            else
-                echo "COLABFOLD2_INFERENCE_BATCH could not extract the MSA coverage" >&2
-                exit "\$extraction_status"
-            fi
-        fi
-    elif [[ -n "\$msa_file" ]]; then
-        extract_metrics.py --name "\$id" --paired_a3m "\$msa_file"
-        mv "\${id}_msa.tsv" "\${id}_colabfold2_msa.tsv"
-    else
-        touch "\${id}_colabfold2_msa.tsv"
-    fi
-
-    for metric in 1_pae ptm iptm ipsae chainwise chainwise_ipsae plddt; do
-        [ -f "\${id}_\${metric}.tsv" ] || touch "\${id}_\${metric}.tsv"
-    done
-    # Entity colouring needs declared chain ids; FASTA and a3m inputs have
-    # none, and the prediction wrapper only writes the map for inputs that
-    # declare them.
-    if [[ ! -f "\${id}_entities.json" ]]; then
-        printf '{"entities": []}\\n' > "\${id}_entities.json"
-    fi
-    cp "\${id}_plddt.tsv" "\${id}_confidence.tsv"
-done < sample_ids.txt
+# Materialise the per-sample output surface from the batch's raw outputs.
+collect_colabfold_batch_outputs.py --structure-ext ${structure_ext} msa_in raw
 
 cat <<-END_VERSIONS > versions.yml
 "${task.process}":
@@ -266,10 +198,9 @@ END_VERSIONS
 
     stub:
     def structure_ext = (model_type == 'auto' || model_type.startsWith('alphafold2')) ? 'pdb' : 'cif'
-    def stub_metas = batchMetaList(batch_meta)
-    def stub_commands = stub_metas.collect { meta -> def sid = sanitise(meta.id); """
+    def stub_commands = batchMetaList(batch_meta).collect { meta -> def sid = meta.id; """
     touch "${sid}_colabfold2.${structure_ext}"
-    touch "raw/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
+    touch "structures/${sid}_rank_001_${model_type}_seed_000_sample_0.${structure_ext}"
     touch "raw/${sid}_scores_rank_001_${model_type}_seed_000_sample_0.json"
     touch "${sid}_colabfold2_msa.tsv"
     touch "${sid}_1_pae.tsv"
@@ -277,13 +208,13 @@ END_VERSIONS
     touch "${sid}_iptm.tsv"
     touch "${sid}_ipsae.tsv"
     touch "${sid}_chainwise.tsv"
-    touch "${sid}_chainwise_ipsae.tsv"
+    touch "${sid}_chainwise_ipsae_store.tsv"
     touch "${sid}_plddt.tsv"
     touch "${sid}_confidence.tsv"
     printf '{"entities": []}\\n' > "${sid}_entities.json"
     """ }.join('\n')
     """
-    mkdir raw
+    mkdir raw structures
 ${stub_commands}
 
     cat <<-END_VERSIONS > versions.yml

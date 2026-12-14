@@ -25,32 +25,22 @@ process GENERATE_REPORT_BATCH {
     def args = task.ext.args ?: ''
     def head = batchMetaList(batch_meta)[0]
     def model = head.mode_short ?: head.model
-    // The task files carry the sanitised ids colabfold_batch bakes into its
-    // outputs; the report name keeps the raw sample id.
-    def raw_ids = batchMetaList(batch_meta)
-        .collect { meta -> safe(meta.id) }.join(' ')
-    // A batch can mix MSA sources (BYO-MSA and searched samples share one
-    // inference batch when model type, ESM flag and weights directory match),
-    // so the file-name tag is resolved per sample rather than from the batch
-    // head.
+    // Sample ids are sanitised at ingestion, so they are both the colabfold
+    // output prefix and the report name.
+    def sample_ids = batchMetaList(batch_meta)
+        .collect { meta -> meta.id as String }
+    def struct_ext = (structures instanceof List ? structures[0] : structures).name.endsWith('.pdb') ? 'pdb' : 'cif'
     def msa_shorts = batchMetaList(batch_meta)
         .collect { meta -> safe(meta.msa_short ?: 'msa') }.join(' ')
-    def sample_ids = batchMetaList(batch_meta)
-        .collect { meta -> (meta.id as String).replaceAll(/[^A-Za-z0-9_.-]/, '_') }
-    if (sample_ids.toSet().size() != sample_ids.size()) {
-        error("GENERATE_REPORT_BATCH received sample IDs that collide after sanitisation: ${sample_ids}")
-    }
-    def struct_ext = (structures instanceof List ? structures[0] : structures).name.endsWith('.pdb') ? 'pdb' : 'cif'
     def ids_content = sample_ids.collect { safe(it) }.join(' ')
 
     """
 printf '%s\\n' ${ids_content} > sample_ids.txt
-printf '%s\\n' ${raw_ids} > raw_ids.txt
 printf '%s\\n' ${msa_shorts} > msa_shorts.txt
 
 export PYTHONDONTWRITEBYTECODE=1
 
-while IFS= read -r id && IFS= read -r raw_id <&3 && IFS= read -r msa_short <&4; do
+while IFS= read -r id && IFS= read -r msa_short <&3; do
     generate_report.py \\
         --type ${model} \\
         --tag ${model}_"\${msa_short}" \\
@@ -59,14 +49,14 @@ while IFS= read -r id && IFS= read -r raw_id <&3 && IFS= read -r msa_short <&4; 
         --iptm "\${id}_iptm.tsv" \\
         --ipsae "\${id}_ipsae.tsv" \\
         --chainwise "\${id}_chainwise.tsv" \\
-        --chainwise_ipsae "\${id}_chainwise_ipsae.tsv" \\
+        --chainwise_ipsae "\${id}_chainwise_ipsae_store.tsv" \\
         --entities "\${id}_entities.json" \\
         --pdb "\${id}"_rank_*.${struct_ext} \\
         --html_template ${template} \\
         --output_dir ./ \\
-        --name "\${raw_id}" \\
+        --name "\${id}" \\
         $args || exit 1
-done < sample_ids.txt 3< raw_ids.txt 4< msa_shorts.txt
+done < sample_ids.txt 3< msa_shorts.txt
 """
 
     stub:

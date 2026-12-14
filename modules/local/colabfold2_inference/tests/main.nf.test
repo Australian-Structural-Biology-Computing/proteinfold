@@ -13,7 +13,35 @@ nextflow_process {
         file("$outputDir/params").mkdirs()
         def commands = [
             'colabfold_batch': '#!/bin/bash\nexit 0\n',
-            'python3': '#!/bin/bash\nprintf "mock\\n"\n',
+            'python3': '''#!/bin/bash
+# The module's runtime import gates and version lookups run `python3 -c`;
+# answer those vacuously so the mock environment needs no real colabfold.
+# Everything else (the heredoc pinning script, and collect_colabfold_batch_outputs.py
+# invoked through its shebang) is forwarded to the real interpreter, resolved
+# outside this mock directory while keeping the mock PATH intact for the
+# scripts it runs (extract_metrics.py stays mocked).
+if [ "$1" = "-c" ]; then
+    printf 'mock\\n'
+    exit 0
+fi
+self_dir="$(cd "$(dirname "$0")" && pwd)"
+real_python=""
+oldIFS=$IFS
+IFS=:
+for d in $PATH; do
+    [ "$d" = "$self_dir" ] && continue
+    if [ -x "$d/python3" ]; then
+        real_python="$d/python3"
+        break
+    fi
+done
+IFS=$oldIFS
+if [ -z "$real_python" ]; then
+    echo "mock python3: no real python3 found outside $self_dir" >&2
+    exit 127
+fi
+exec "$real_python" "$@"
+''',
             'extract_metrics.py': '#!/bin/bash\ntouch sample_msa.tsv\n',
             'colabfold_batch_af3_chainwise.py': '''#!/bin/bash
 printf '%s\\n' "$@" > raw/cache-args.txt

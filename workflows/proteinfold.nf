@@ -33,25 +33,15 @@ include { collectMultiqcMetrics; modeChannel; batchInputs; splitBatchSingleFiles
 def splitBatchOutputs(out) {
     [
         top_ranked_structure: splitBatchSingleFiles(out.top_ranked_structures),
-        structures          : splitBatchGroupedFiles(out.structures_cif),
-        structures_pdb      : splitBatchGroupedFiles(out.structures_pdb),
+        structures          : splitBatchGroupedFiles(out.structures),
         msa                 : splitBatchSingleFiles(out.msa),
         entities            : splitBatchSingleFiles(out.entities),
         pae                 : splitBatchSingleFiles(out.pae),
         ptms                : splitBatchSingleFiles(out.ptms),
         iptms               : splitBatchSingleFiles(out.iptms),
-        // The *_ipsae.tsv glob also sweeps the chainwise ipSAE store
-        // (T1024_chainwise_ipsae.tsv ends in _ipsae.tsv); keep it out of
-        // the per-sample ipSAE stream, where a duplicate tuple would double
-        // every downstream join on the sample meta. Match against the
-        // sample's own chainwise store name rather than a filename suffix:
-        // a suffix test would also drop the per-sample ipSAE of a sample
-        // whose id itself ends in '_chainwise'.
-        ipsaes              : splitBatchSingleFiles(out.ipsaes)
-            .filter { meta, file -> file.name != "${meta.id}_chainwise_ipsae.tsv" },
+        ipsaes              : splitBatchSingleFiles(out.ipsaes),
         chainwise           : splitBatchSingleFiles(out.chainwise),
-        chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes)
-            .filter { meta, file -> file.name == "${meta.id}_chainwise_ipsae.tsv" },
+        chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes),
         confidence          : splitBatchSingleFiles(out.confidence),
         plddt               : splitBatchSingleFiles(out.plddt),
         scores              : splitBatchGroupedFiles(out.scores),
@@ -434,11 +424,10 @@ workflow PROTEINFOLD {
     // Combine every backend's emits. The metas already carry the public
     // mode (tagged at dispatch), so publication and MultiQC grouping stay
     // collision-free without further tagging.
-    def combined = [top_ranked_structure: [], structures: [], structures_pdb: [], msa: [], entities: [], pae: [], ptms: [], iptms: [], ipsaes: [], chainwise: [], chainwise_ipsaes: [], confidence: [], plddt: [], scores: [], raw: []]
+    def combined = [top_ranked_structure: [], structures: [], msa: [], entities: [], pae: [], ptms: [], iptms: [], ipsaes: [], chainwise: [], chainwise_ipsaes: [], confidence: [], plddt: [], scores: [], raw: []]
     backends_out.each { backend, out ->
         combined.top_ranked_structure   << out.top_ranked_structure
         combined.structures             << out.structures
-        combined.structures_pdb         << out.structures_pdb
         combined.msa                    << out.msa
         combined.entities               << out.entities
         combined.pae                    << out.pae
@@ -470,7 +459,6 @@ workflow PROTEINFOLD {
     def ch_batch = [
         top_ranked_structure: combined.top_ranked_structure.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         structures          : combined.structures.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
-        structures_pdb      : combined.structures_pdb.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         msa                 : combined.msa.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         entities            : combined.entities.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         pae                 : combined.pae.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
@@ -485,7 +473,7 @@ workflow PROTEINFOLD {
         raw                 : combined.raw.inject(Channel.empty()) { acc, ch -> acc.mix(ch) }
     ]
     ch_top_ranked_structure = ch_batch.top_ranked_structure
-    ch_structures = ch_batch.structures_pdb.mix(ch_batch.structures)
+    ch_structures = ch_batch.structures
 
     emit:
     top_ranked_pdb  = ch_top_ranked_structure
