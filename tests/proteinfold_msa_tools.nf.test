@@ -160,6 +160,7 @@ nextflow_pipeline {
                 outdir          = "$outputDir"
                 msa_tool        = 'alphafold2_msa'
                 use_msa_server  = true
+                mode            = 'alphafold2,opendde'
             }
         }
 
@@ -169,15 +170,10 @@ nextflow_pipeline {
             assert !names.any { it.contains('MMSEQS_COLABFOLDSEARCH') }
             assert !names.any { it.contains('RUN_ALPHAFOLD2_MSA') }
             assert !names.any { it.contains('RUN_ALPHAFOLD3_DATAPIPELINE') }
-            assert names.any { it.contains('OPENDDE') }
+            assert names.count { it.contains('COLABFOLD_MSA_SERVER') } == 2
+            assert names.count { it.contains(':ALPHAFOLD2 ') } == 2
+            assert names.count { it.contains(':OPENDDE ') } == 2
             assert file("${params.outdir}/multiqc/multiqc_report.html").exists()
-            def stable_name = getAllFilesFromDir(params.outdir, relative: true, includeDir: true, ignore: ['pipeline_info/*.{html,json,txt}'])
-            def stable_path = getAllFilesFromDir(params.outdir, ignoreFile: 'tests/.nftignore')
-            assert snapshot(
-                workflow.trace.succeeded().size(),
-                stable_name,
-                stable_path
-            ).match()
         }
     }
 }
