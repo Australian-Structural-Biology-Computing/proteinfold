@@ -40,6 +40,15 @@ def benchmarkIdentityContract() {
     assert msa.configuration_id != first.configuration_id
     assert BenchmarkMetadata.describe([model: 'esmfold'], [:]).msa_type == 'query_only'
     assert BenchmarkMetadata.describe([model: 'boltz'], [:]).msa_type == 'unspecified'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'server'], [:]).msa_type == 'server'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'mmseqs'], [:]).msa_type == 'mmseqs'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'af2msa'], [:]).msa_type == 'af2msa'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'af3msa'], [:]).msa_type == 'af3msa'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'byo'], [:]).msa_type == 'byo'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'server', msa_type: 'sample-label'],
+        [benchmark_methods: [boltz: [msa_type: 'mode-label']]]).msa_type == 'sample-label'
+    assert BenchmarkMetadata.describe([model: 'boltz', msa_short: 'server'],
+        [benchmark_methods: [boltz: [msa_type: 'mode-label']]]).msa_type == 'mode-label'
     assert BenchmarkMetadata.describe([model: 'esmfold'], [:]).seed == null
     assert BenchmarkMetadata.describe([model: 'esmfold'], [benchmark_methods: null]) == BenchmarkMetadata.describe([model: 'esmfold'], [benchmark_methods: [:]])
     def server = BenchmarkMetadata.describe([model: 'boltz', benchmark_settings: [use_msa_server: true]],

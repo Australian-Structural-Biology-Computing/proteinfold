@@ -113,7 +113,8 @@ class BenchmarkMetadata {
         def settings = settingsFor(mode, params + overrides)
         settings.putAll(overrides)
         def weights = labels.weights_id ?: 'unspecified'
-        def msa = meta.msa_type ?: labels.msa_type ?: (mode == 'esmfold' ? 'query_only' : 'unspecified')
+        def msa = meta.msa_type ?: labels.msa_type ?: meta.msa_short?.toString() ?:
+            (mode == 'esmfold' ? 'query_only' : 'unspecified')
         def method = [mode: mode, weights_id: weights, msa_type: msa]
         def methodId = digest(new TreeMap(method))
         def configuration = [method_id: methodId, settings: settings]
