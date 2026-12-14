@@ -2,18 +2,17 @@
  * MSA generation with colabfold_search (MMseqs2)
  *
  * Searches the samples against the ColabFold databases with MMseqs2, honouring
- * --msa_batch_size (samples per search task) and the MSA cache, and emits an
- * AlphaFold3-format MSA JSON per sample. AlphaFold3 JSON inputs are reduced to
- * their protein chains for the search and their original JSON is repopulated
- * with the generated MSAs afterwards (keeping PTMs, ligands, RNA and any other
- * non-protein entities intact).
+ * --msa_batch_size (samples per search task), and emits an AlphaFold3-format MSA
+ * JSON per sample. AlphaFold3 JSON inputs are reduced to their protein chains
+ * for the search and their original JSON is repopulated with the generated MSAs
+ * afterwards (keeping PTMs, ligands, RNA and any other non-protein entities
+ * intact).
  */
 
 include { TO_COLABFOLD_FASTA } from '../../../modules/local/to_colabfold_fasta'
 include { MERGE_ALPHAFOLD3_MSA               } from '../../../modules/local/merge_alphafold3_msa'
 include { batchMergeInputs; batchInputs      } from '../utils_nfcore_proteinfold_pipeline'
 include { MMSEQS_COLABFOLDSEARCH_BATCH       } from '../../../modules/local/mmseqs_colabfoldsearch'
-include { MSA_CACHE_LOOKUP                   } from '../../../modules/local/msa_cache_lookup'
 
 
 workflow MSA_COLABFOLD_SEARCH {
@@ -54,26 +53,13 @@ workflow MSA_COLABFOLD_SEARCH {
     }
 
     ch_generated_json = null
-    def cache_dir = MsaCache.directory(params) ?: ''
-    if (cache_dir) {
-        // Cache lookups return the AF3-format MSA JSON directly.
-        MSA_CACHE_LOOKUP(ch_search_input, cache_dir)
-        MSA_CACHE_LOOKUP.out.branch { meta, csv, result ->
-            hit: result.resolve('hit.json').exists()
-            miss: true
-        }.set { ch_cache_results }
-        ch_search_input = ch_cache_results.miss.map { meta, csv, result -> [meta, csv] }
-        ch_cached_json = ch_cache_results.hit.map { meta, csv, result -> [meta, result.resolve('hit.json')] }
-    } else {
-        ch_cached_json = channel.empty()
-    }
 
     // One batched search path serves every batch size: 1 runs one sample per
     // task, -1 runs all samples of the run in a single task. Each input is a
     // colon-delimited FASTA holding exactly one record whose header is the
     // sample id, so a batch is a plain concatenation and colabfold_search
     // names every result after its record header.
-    MMSEQS_COLABFOLDSEARCH_BATCH(batchInputs(ch_search_input, batch_size), ch_colabfold_db, ch_uniref30, cache_dir)
+    MMSEQS_COLABFOLDSEARCH_BATCH(batchInputs(ch_search_input, batch_size), ch_colabfold_db, ch_uniref30)
     ch_generated_json = MMSEQS_COLABFOLDSEARCH_BATCH.out.json
         .flatMap { batch_meta, files ->
             def batch_files = files instanceof List ? files : [files]
@@ -85,9 +71,7 @@ workflow MSA_COLABFOLD_SEARCH {
             }
         }
 
-    // Cached hits and freshly generated results are treated uniformly.
-    ch_search_result_all = ch_generated_json.mix(ch_cached_json)
-    ch_search_result_all
+    ch_search_result_all = ch_generated_json
         .branch { meta, msa_json ->
             json:  meta.colabfold2_json_input == true
             fasta: true
