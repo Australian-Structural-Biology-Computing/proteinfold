@@ -23,8 +23,19 @@ process COLABFOLD2_INFERENCE_BATCH {
     // referenced inside the script, so container autoMounts never sees it:
     // bind it explicitly so users don't have to pass --singularity-args.
     // A bind source must exist before the container starts, which the
-    // pipeline guarantees by creating it on the host at launch.
+    // pipeline guarantees by creating it on the host at launch. The MSA
+    // server path contacts the network from inside the container, so it
+    // needs the GPU passed through when one is requested.
     containerOptions {
+        def engine = workflow.containerEngine
+        def options = []
+        if (params.use_msa_server && params.use_gpu) {
+            if (engine == 'docker') {
+                options << '--gpus all'
+            } else if (engine in ['singularity', 'apptainer']) {
+                options << '--nv'
+            }
+        }
         if (params.colabfold2_compile_cache) {
             // Resolve against the launch directory and canonicalise: a bind
             // destination must be absolute (a relative --colabfold2_compile_cache
@@ -35,18 +46,19 @@ process COLABFOLD2_INFERENCE_BATCH {
                 error("--colabfold2_compile_cache must not contain ':' or ',' (container bind delimiters)")
             }
             def quoted_dir = "'" + dir.replace("'", "'\\''") + "'"
-            if (workflow.containerEngine in ['singularity', 'apptainer']) {
-                "--bind ${quoted_dir}"
-            } else if (workflow.containerEngine in ['docker', 'podman']) {
-                "-v ${quoted_dir}:${quoted_dir}"
-            } else if (workflow.containerEngine) {
-                error("--colabfold2_compile_cache does not support container engine '${workflow.containerEngine}'")
+            if (engine in ['singularity', 'apptainer']) {
+                options << "--bind ${quoted_dir}"
+            } else if (engine in ['docker', 'podman']) {
+                options << "-v ${quoted_dir}:${quoted_dir}"
+            } else if (engine) {
+                error("--colabfold2_compile_cache does not support container engine '${engine}'")
             }
         }
+        options.join(' ')
     }
 
     input:
-    tuple val(batch_meta), path(query_files), val(model_type), val(use_esm), path(params_path)
+    tuple val(batch_meta), path(query_files), val(model_type), val(use_esm), path(params_path), path(server_msa, stageAs: 'server_msa/*')
     val num_recycles
 
     output:
@@ -171,6 +183,13 @@ if [ ${quoted_compile_cache} != '' ]; then
 fi
 
 mkdir raw
+# Samples served by the ColabFold webserver arrive with their searched MSA
+# pickles precomputed by COLABFOLD_MSA_SERVER; colabfold_batch consumes them
+# from raw/ instead of contacting the server again. The pickles are named
+# after the sanitised job name, so one flat copy serves the whole batch.
+if [[ -d server_msa ]]; then
+    cp -- server_msa/*.pickle raw/
+fi
 colabfold_batch_af3_chainwise.py \\
     --model-type ${model_type} \\
     ${use_esm_arg} \\
@@ -183,6 +202,12 @@ colabfold_batch_af3_chainwise.py \\
     $args \\
     msa_in/ \\
     raw/
+
+# The precomputed server pickles are run inputs, not outputs; drop them so
+# the raw/ emit stays free of staging artefacts.
+for msa in server_msa/*.pickle; do
+    if [[ -f "\$msa" ]]; then rm -- "raw/\${msa##*/}"; fi
+done
 
 # Materialise the per-sample output surface from the batch's raw outputs.
 collect_colabfold_batch_outputs.py --structure-ext ${structure_ext} msa_in raw
