@@ -1,9 +1,9 @@
 reports:
-  colabfold2_multiqc_report.html:
-    display: "COLABFOLD2 - MultiQC HTML report"
+  "*_multiqc_report.html":
+    display: "MultiQC HTML report"
   samplesheet.csv:
-    display: "Auto-created samplesheet with collated metadata and FASTQ paths"
-  "*_colabfold2_report.html":
-    display: "COLABFOLD2 - Predicted structures"
+    display: "Auto-created samplesheet with collated metadata and FASTA paths"
+  "*_report.html":
+    display: "Predicted structure report"
   "*_comparison_report.html":
     display: "Structure comparison"

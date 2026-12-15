@@ -87,7 +87,7 @@ def parse_args(args=None):
                              '(e.g. alphafold3) get one seed per model; single-seed programs get one '
                              'shared parameter. Falls back to inferring seeds from structure filenames.')
     parser.add_argument('--chainwise', default=None, help='*_chainwise.tsv (multichain only; A:A diagonal is the per-chain pTM).')
-    parser.add_argument('--chainwise_ipsae', default=None, help='*_chainwise_ipsae.tsv (multichain only; full asymmetric chain-pair ipSAE matrix).')
+    parser.add_argument('--chainwise_ipsae', default=None, help='*_chainwise_ipsae_store.tsv (multichain only; full asymmetric chain-pair ipSAE matrix).')
     parser.add_argument('--param', action='append', default=[], metavar='KEY=VALUE',
                         help='Extra model parameter(s) embedded as SoftwareParameters on the modeling '
                              'software (e.g. --param use_templates=true --param model_preset=monomer_ptm). '
@@ -637,7 +637,7 @@ def build_modelcif(
         (per-chain pTM) is embedded as Feature metrics and off-diagonal
         (interface ipTM) as FeaturePairwise metrics (per #582).
     chainwise_ipsae_file : str, optional
-        Path to *_chainwise_ipsae.tsv; the full asymmetric chain-pair
+        Path to *_chainwise_ipsae_store.tsv; the full asymmetric chain-pair
         ipSAE matrix, embedded as FeaturePairwise metrics.
     name : str
         Sample / sequence identifier used in titles and file naming.

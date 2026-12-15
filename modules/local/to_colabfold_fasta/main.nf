@@ -40,10 +40,10 @@ process TO_COLABFOLD_FASTA {
 
     stub:
     // Stub runs must produce the real colon-joined query: downstream cache
-    // lookups key on the query content even in stub-mode test runs, where an
-    // empty placeholder would turn every cache hit into a miss. The stub
-    // therefore runs the same converter on the host (it only needs the
-    // standard library).
+    // Stub runs must produce the real colon-joined query: downstream search
+    // results are keyed by the query's record headers, so an empty placeholder
+    // would break the per-sample result matching. The stub therefore runs the
+    // same converter on the host (it only needs the standard library).
     def staged = input_file instanceof Collection ? input_file[0].name : input_file.name
     def input_name = staged.tokenize('/')[-1]
     """

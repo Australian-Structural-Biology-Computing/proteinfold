@@ -4,6 +4,9 @@ lint:
     - .github/workflows/branch.yml
     - .github/workflows/linting.yml
     - .gitignore
+    - assets/nf-core-proteinfold_logo_light.png
+    - docs/images/nf-core-proteinfold_logo_dark.png
+    - docs/images/nf-core-proteinfold_logo_light.png
   multiqc_config: false
 nf_core_version: 4.1.0
 repository_type: pipeline

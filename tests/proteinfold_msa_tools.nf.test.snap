@@ -1,12 +1,12 @@
 {
     "--msa_tool colabfold_search": {
         "content": [
-            11,
+            8,
             [
                 "metrics",
                 "metrics/T1024_odde_mmseqs_1_pae.tsv",
                 "metrics/T1024_odde_mmseqs_chainwise.tsv",
-                "metrics/T1024_odde_mmseqs_chainwise_ipsae.tsv",
+                "metrics/T1024_odde_mmseqs_chainwise_ipsae_store.tsv",
                 "metrics/T1024_odde_mmseqs_confidence.tsv",
                 "metrics/T1024_odde_mmseqs_ipsae.tsv",
                 "metrics/T1024_odde_mmseqs_iptm.tsv",
@@ -15,7 +15,7 @@
                 "metrics/T1024_odde_mmseqs_ptm.tsv",
                 "metrics/T1026_odde_mmseqs_1_pae.tsv",
                 "metrics/T1026_odde_mmseqs_chainwise.tsv",
-                "metrics/T1026_odde_mmseqs_chainwise_ipsae.tsv",
+                "metrics/T1026_odde_mmseqs_chainwise_ipsae_store.tsv",
                 "metrics/T1026_odde_mmseqs_confidence.tsv",
                 "metrics/T1026_odde_mmseqs_ipsae.tsv",
                 "metrics/T1026_odde_mmseqs_iptm.tsv",
@@ -45,7 +45,7 @@
             [
                 "T1024_odde_mmseqs_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_mmseqs_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1024_odde_mmseqs_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1024_odde_mmseqs_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_mmseqs_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_mmseqs_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_mmseqs_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -54,7 +54,7 @@
                 "T1024_odde_mmseqs_ptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_mmseqs_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_mmseqs_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1026_odde_mmseqs_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1026_odde_mmseqs_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_mmseqs_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_mmseqs_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_mmseqs_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -75,8 +75,8 @@
             {
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:generate_multiqc_contents.py": "3.12.16",
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:python": "3.12.16",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:generate_report.py": "3.12.7",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:python": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:generate_report.py": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:python": "3.12.7",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_COLABFOLD_SEARCH:MMSEQS_COLABFOLDSEARCH_BATCH:colabfold_search": "1.6.3",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_COLABFOLD_SEARCH:MMSEQS_COLABFOLDSEARCH_BATCH:mmseqs": "48f2a22d5f68f595afdfb5e601ca11721cf17449",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:alphafold3_colabfold": "3.1.20",
@@ -85,20 +85,20 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-23T00:14:36.763847179",
         "meta": {
-            "nf-test": "0.9.4",
+            "nf-test": "0.9.2",
             "nextflow": "25.10.4"
-        }
+        },
+        "timestamp": "2026-12-15T08:54:14.554453919"
     },
     "--msa_tool alphafold2_msa": {
         "content": [
-            10,
+            9,
             [
                 "metrics",
                 "metrics/T1024_odde_af2msa_1_pae.tsv",
                 "metrics/T1024_odde_af2msa_chainwise.tsv",
-                "metrics/T1024_odde_af2msa_chainwise_ipsae.tsv",
+                "metrics/T1024_odde_af2msa_chainwise_ipsae_store.tsv",
                 "metrics/T1024_odde_af2msa_confidence.tsv",
                 "metrics/T1024_odde_af2msa_ipsae.tsv",
                 "metrics/T1024_odde_af2msa_iptm.tsv",
@@ -107,7 +107,7 @@
                 "metrics/T1024_odde_af2msa_ptm.tsv",
                 "metrics/T1026_odde_af2msa_1_pae.tsv",
                 "metrics/T1026_odde_af2msa_chainwise.tsv",
-                "metrics/T1026_odde_af2msa_chainwise_ipsae.tsv",
+                "metrics/T1026_odde_af2msa_chainwise_ipsae_store.tsv",
                 "metrics/T1026_odde_af2msa_confidence.tsv",
                 "metrics/T1026_odde_af2msa_ipsae.tsv",
                 "metrics/T1026_odde_af2msa_iptm.tsv",
@@ -135,7 +135,7 @@
             [
                 "T1024_odde_af2msa_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af2msa_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1024_odde_af2msa_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1024_odde_af2msa_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af2msa_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af2msa_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af2msa_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -144,7 +144,7 @@
                 "T1024_odde_af2msa_ptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af2msa_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af2msa_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1026_odde_af2msa_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1026_odde_af2msa_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af2msa_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af2msa_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af2msa_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -161,8 +161,8 @@
             {
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:generate_multiqc_contents.py": "3.12.16",
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:python": "3.12.16",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:generate_report.py": "3.12.7",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:python": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:generate_report.py": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:python": "3.12.7",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:alphafold2": "c77e5d2a8961d1a353632c462914ff0a32a950f6",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:biopython": 1.79,
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:numpy": "1.24.3",
@@ -173,11 +173,11 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-23T00:15:13.401344965",
         "meta": {
-            "nf-test": "0.9.4",
+            "nf-test": "0.9.2",
             "nextflow": "25.10.4"
-        }
+        },
+        "timestamp": "2026-12-15T08:54:34.469288911"
     },
     "--msa_tool alphafold2_msa repopulates AlphaFold3 JSON input": {
         "content": [
@@ -186,7 +186,7 @@
                 "metrics",
                 "metrics/rich_sample_odde_af2msa_1_pae.tsv",
                 "metrics/rich_sample_odde_af2msa_chainwise.tsv",
-                "metrics/rich_sample_odde_af2msa_chainwise_ipsae.tsv",
+                "metrics/rich_sample_odde_af2msa_chainwise_ipsae_store.tsv",
                 "metrics/rich_sample_odde_af2msa_confidence.tsv",
                 "metrics/rich_sample_odde_af2msa_ipsae.tsv",
                 "metrics/rich_sample_odde_af2msa_iptm.tsv",
@@ -211,7 +211,7 @@
             [
                 "rich_sample_odde_af2msa_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "rich_sample_odde_af2msa_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "rich_sample_odde_af2msa_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "rich_sample_odde_af2msa_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "rich_sample_odde_af2msa_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "rich_sample_odde_af2msa_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "rich_sample_odde_af2msa_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -226,8 +226,8 @@
             {
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:generate_multiqc_contents.py": "3.12.16",
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:python": "3.12.16",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:generate_report.py": "3.12.7",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:python": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:generate_report.py": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:python": "3.12.7",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:alphafold2": "c77e5d2a8961d1a353632c462914ff0a32a950f6",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:biopython": 1.79,
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_ALPHAFOLD2:RUN_ALPHAFOLD2_MSA:numpy": "1.24.3",
@@ -238,15 +238,15 @@
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-23T00:15:57.20571759",
         "meta": {
-            "nf-test": "0.9.4",
+            "nf-test": "0.9.2",
             "nextflow": "25.10.4"
-        }
+        },
+        "timestamp": "2026-12-15T08:55:13.376832134"
     },
     "--msa_tool alphafold3_msa": {
         "content": [
-            12,
+            11,
             [
                 "fasta",
                 "fasta/T1024.json",
@@ -254,7 +254,7 @@
                 "metrics",
                 "metrics/T1024_odde_af3msa_1_pae.tsv",
                 "metrics/T1024_odde_af3msa_chainwise.tsv",
-                "metrics/T1024_odde_af3msa_chainwise_ipsae.tsv",
+                "metrics/T1024_odde_af3msa_chainwise_ipsae_store.tsv",
                 "metrics/T1024_odde_af3msa_confidence.tsv",
                 "metrics/T1024_odde_af3msa_ipsae.tsv",
                 "metrics/T1024_odde_af3msa_iptm.tsv",
@@ -263,7 +263,7 @@
                 "metrics/T1024_odde_af3msa_ptm.tsv",
                 "metrics/T1026_odde_af3msa_1_pae.tsv",
                 "metrics/T1026_odde_af3msa_chainwise.tsv",
-                "metrics/T1026_odde_af3msa_chainwise_ipsae.tsv",
+                "metrics/T1026_odde_af3msa_chainwise_ipsae_store.tsv",
                 "metrics/T1026_odde_af3msa_confidence.tsv",
                 "metrics/T1026_odde_af3msa_ipsae.tsv",
                 "metrics/T1026_odde_af3msa_iptm.tsv",
@@ -298,7 +298,7 @@
                 "T1026.json:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af3msa_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af3msa_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1024_odde_af3msa_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1024_odde_af3msa_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af3msa_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af3msa_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1024_odde_af3msa_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -307,7 +307,7 @@
                 "T1024_odde_af3msa_ptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af3msa_1_pae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af3msa_chainwise.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
-                "T1026_odde_af3msa_chainwise_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
+                "T1026_odde_af3msa_chainwise_ipsae_store.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af3msa_confidence.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af3msa_ipsae.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
                 "T1026_odde_af3msa_iptm.tsv:md5,d41d8cd98f00b204e9800998ecf8427e",
@@ -328,18 +328,18 @@
             {
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:generate_multiqc_contents.py": "3.12.16",
                 "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:python": "3.12.16",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:generate_report.py": "3.12.7",
-                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:python": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:generate_report.py": "3.12.7",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT_BATCH:python": "3.12.7",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:alphafold3_colabfold": "3.1.20",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:colabfold": "1.6.3",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:colabfold_commit": "38683c21700408b6a29cf395e8ef07cf109fcb91",
                 "NFCORE_PROTEINFOLD:PROTEINFOLD:OPENDDE:jax": "0.11.2"
             }
         ],
-        "timestamp": "2026-11-23T00:15:38.858856604",
         "meta": {
-            "nf-test": "0.9.4",
+            "nf-test": "0.9.2",
             "nextflow": "25.10.4"
-        }
+        },
+        "timestamp": "2026-12-15T08:54:54.025652045"
     }
 }

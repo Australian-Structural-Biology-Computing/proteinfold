@@ -8,17 +8,17 @@
     prediction step runs through the colabfold2 backends.
 */
 
-include { COLABFOLD2_INFERENCE as ALPHAFOLD2      } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as ALPHAFOLD3      } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as BOLTZ2          } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as OPENFOLD3       } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as OPENBIND0       } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as PROTEINX2       } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as CHAI1           } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as INTELLIFOLD2    } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as OPENDDE         } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as ROSETTAFOLD3    } from '../modules/local/colabfold2_inference'
-include { COLABFOLD2_INFERENCE as ESMFOLD2        } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as ALPHAFOLD2 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as ALPHAFOLD3 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as BOLTZ2 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as OPENFOLD3 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as OPENBIND0 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as PROTEINX2 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as CHAI1 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as INTELLIFOLD2 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as OPENDDE } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as ROSETTAFOLD3 } from '../modules/local/colabfold2_inference'
+include { COLABFOLD2_INFERENCE_BATCH as ESMFOLD2 } from '../modules/local/colabfold2_inference'
 
 include { COLABFOLD_MSA_SERVER } from '../modules/local/colabfold_msa_server'
 include { TO_COLABFOLD_FASTA } from '../modules/local/to_colabfold_fasta'
@@ -26,7 +26,44 @@ include { ALPHAFOLD3_JSON_TO_COLABFOLD_A3M   } from '../modules/local/af3_msa_js
 include { MSA_COLABFOLD_SEARCH } from '../subworkflows/local/msa_colabfold_search'
 include { MSA_ALPHAFOLD2       } from '../subworkflows/local/msa_alphafold2'
 include { MSA_ALPHAFOLD3       } from '../subworkflows/local/msa_alphafold3'
-include { collectMultiqcMetrics; modeChannel } from '../subworkflows/local/utils_nfcore_proteinfold_pipeline'
+include { collectMultiqcMetrics; modeChannel; batchInputs; splitBatchSingleFiles; splitBatchGroupedFiles } from '../subworkflows/local/utils_nfcore_proteinfold_pipeline'
+
+// Normalise the batch process outputs into the per-sample channel map the
+// single-sample dispatch produces.
+def splitBatchOutputs(out) {
+    [
+        top_ranked_structure: splitBatchSingleFiles(out.top_ranked_structures),
+        structures          : splitBatchGroupedFiles(out.structures),
+        msa                 : splitBatchSingleFiles(out.msa),
+        entities            : splitBatchSingleFiles(out.entities),
+        pae                 : splitBatchSingleFiles(out.pae),
+        ptms                : splitBatchSingleFiles(out.ptms),
+        iptms               : splitBatchSingleFiles(out.iptms),
+        ipsaes              : splitBatchSingleFiles(out.ipsaes),
+        chainwise           : splitBatchSingleFiles(out.chainwise),
+        chainwise_ipsaes    : splitBatchSingleFiles(out.chainwise_ipsaes),
+        confidence          : splitBatchSingleFiles(out.confidence),
+        plddt               : splitBatchSingleFiles(out.plddt),
+        scores              : splitBatchGroupedFiles(out.scores),
+        raw                 : out.raw
+    ]
+}
+
+// Group one backend's per-sample stream into batch tasks. Samples are grouped
+// by model type, ESM flag and weights directory (uniform per colabfold_batch
+// invocation), sorted by id inside each group, and collated into batches of
+// --inference_batch_size (-1 = one batch of everything).
+def batchInferenceInputs(ch, inference_batch) {
+    batchInputs(ch.map { meta, input, model_type, use_esm, dir, cache ->
+        tuple("${model_type}|${use_esm}|${dir}", meta, input, model_type, use_esm, dir, cache)
+    }, inference_batch)
+        .map { metas, inputs, model_types, use_esms, dirs, caches ->
+            // The per-sample MSA-server pickles stage flat into one
+            // directory: they are named after the sanitised job name, so a
+            // batch's caches concatenate losslessly.
+            tuple(metas, inputs, model_types[0], use_esms[0], dirs[0], new ArrayList(caches.flatten()))
+        }
+}
 
 workflow PROTEINFOLD {
 
@@ -37,6 +74,7 @@ workflow PROTEINFOLD {
     num_recycles    // int: Number of recycles for the selected backend
     msa_tool        // string: colabfold_search | alphafold2_msa | alphafold3_msa | msa_server
     msa_batch_size  // int: number of samples processed together during MSA search (-1 = one batch)
+    inference_batch_size // int: number of samples processed together during structure prediction (-1 = one batch)
     ch_colabfold_db // channel: path(colabfold_db)
     ch_uniref30     // channel: path(uniref30)
     // alphafold2_msa tool inputs
@@ -325,60 +363,76 @@ workflow PROTEINFOLD {
         )
     }
 
+    // Inference batching: N samples share one colabfold_batch task (one
+    // model/weight load for the whole batch); 1 runs one sample per task.
+    // Every backend runs the single batched process, for batch size 1 too.
+    def inference_batch = inference_batch_size instanceof Number ?
+        inference_batch_size : inference_batch_size.toString().toInteger()
+    if (inference_batch == 0 || inference_batch < -1) {
+        error("Inference batch size must be -1 or a positive integer, got ${inference_batch}")
+    }
+    def effective_inference_batch = msa_tool == 'msa_server' ? 1 : inference_batch
+    if (msa_tool == 'msa_server' && inference_batch != 1) {
+        log.warn "Inference batching is not supported with --use_msa_server; running inference per sample."
+    }
+
+    def ch_backend_inputs = ch_backends.collectEntries { backend, ch ->
+        [backend, batchInferenceInputs(ch, effective_inference_batch)]
+    }
+
     def backends_out = [:]
     if (af2_specs) {
-        ALPHAFOLD2(ch_backends['ALPHAFOLD2'], num_recycles)
-        backends_out['ALPHAFOLD2'] = ALPHAFOLD2.out
+        ALPHAFOLD2(ch_backend_inputs['ALPHAFOLD2'], num_recycles)
+        backends_out['ALPHAFOLD2'] = splitBatchOutputs(ALPHAFOLD2.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'ALPHAFOLD3' }) {
-        ALPHAFOLD3(ch_backends['ALPHAFOLD3'], num_recycles)
-        backends_out['ALPHAFOLD3'] = ALPHAFOLD3.out
+        ALPHAFOLD3(ch_backend_inputs['ALPHAFOLD3'], num_recycles)
+        backends_out['ALPHAFOLD3'] = splitBatchOutputs(ALPHAFOLD3.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'BOLTZ2' }) {
-        BOLTZ2(ch_backends['BOLTZ2'], num_recycles)
-        backends_out['BOLTZ2'] = BOLTZ2.out
+        BOLTZ2(ch_backend_inputs['BOLTZ2'], num_recycles)
+        backends_out['BOLTZ2'] = splitBatchOutputs(BOLTZ2.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'OPENFOLD3' }) {
-        OPENFOLD3(ch_backends['OPENFOLD3'], num_recycles)
-        backends_out['OPENFOLD3'] = OPENFOLD3.out
+        OPENFOLD3(ch_backend_inputs['OPENFOLD3'], num_recycles)
+        backends_out['OPENFOLD3'] = splitBatchOutputs(OPENFOLD3.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'OPENBIND0' }) {
-        OPENBIND0(ch_backends['OPENBIND0'], num_recycles)
-        backends_out['OPENBIND0'] = OPENBIND0.out
+        OPENBIND0(ch_backend_inputs['OPENBIND0'], num_recycles)
+        backends_out['OPENBIND0'] = splitBatchOutputs(OPENBIND0.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'PROTEINX2' }) {
-        PROTEINX2(ch_backends['PROTEINX2'], num_recycles)
-        backends_out['PROTEINX2'] = PROTEINX2.out
+        PROTEINX2(ch_backend_inputs['PROTEINX2'], num_recycles)
+        backends_out['PROTEINX2'] = splitBatchOutputs(PROTEINX2.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'CHAI1' }) {
-        CHAI1(ch_backends['CHAI1'], num_recycles)
-        backends_out['CHAI1'] = CHAI1.out
+        CHAI1(ch_backend_inputs['CHAI1'], num_recycles)
+        backends_out['CHAI1'] = splitBatchOutputs(CHAI1.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'INTELLIFOLD2' }) {
-        INTELLIFOLD2(ch_backends['INTELLIFOLD2'], num_recycles)
-        backends_out['INTELLIFOLD2'] = INTELLIFOLD2.out
+        INTELLIFOLD2(ch_backend_inputs['INTELLIFOLD2'], num_recycles)
+        backends_out['INTELLIFOLD2'] = splitBatchOutputs(INTELLIFOLD2.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'OPENDDE' }) {
-        OPENDDE(ch_backends['OPENDDE'], num_recycles)
-        backends_out['OPENDDE'] = OPENDDE.out
+        OPENDDE(ch_backend_inputs['OPENDDE'], num_recycles)
+        backends_out['OPENDDE'] = splitBatchOutputs(OPENDDE.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'ROSETTAFOLD3' }) {
-        ROSETTAFOLD3(ch_backends['ROSETTAFOLD3'], num_recycles)
-        backends_out['ROSETTAFOLD3'] = ROSETTAFOLD3.out
+        ROSETTAFOLD3(ch_backend_inputs['ROSETTAFOLD3'], num_recycles)
+        backends_out['ROSETTAFOLD3'] = splitBatchOutputs(ROSETTAFOLD3.out)
     }
     if (mode_specs.any { COLABFOLD2_BACKENDS[it.model_type] == 'ESMFOLD2' }) {
-        ESMFOLD2(ch_backends['ESMFOLD2'], num_recycles)
-        backends_out['ESMFOLD2'] = ESMFOLD2.out
+        ESMFOLD2(ch_backend_inputs['ESMFOLD2'], num_recycles)
+        backends_out['ESMFOLD2'] = splitBatchOutputs(ESMFOLD2.out)
     }
 
     // Combine every backend's emits. The metas already carry the public
     // mode (tagged at dispatch), so publication and MultiQC grouping stay
     // collision-free without further tagging.
-    def combined = [top_ranked_structure: [], structures: [], structures_pdb: [], msa: [], entities: [], pae: [], ptms: [], iptms: [], ipsaes: [], chainwise: [], chainwise_ipsaes: [], confidence: [], plddt: [], scores: [], raw: []]
+    def combined = [top_ranked_structure: [], structures: [], msa: [], entities: [], pae: [], ptms: [], iptms: [], ipsaes: [], chainwise: [], chainwise_ipsaes: [], confidence: [], plddt: [], scores: [], raw: []]
     backends_out.each { backend, out ->
         combined.top_ranked_structure   << out.top_ranked_structure
         combined.structures             << out.structures
-        combined.structures_pdb         << out.structures_pdb
         combined.msa                    << out.msa
         combined.entities               << out.entities
         combined.pae                    << out.pae
@@ -410,7 +464,6 @@ workflow PROTEINFOLD {
     def ch_batch = [
         top_ranked_structure: combined.top_ranked_structure.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         structures          : combined.structures.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
-        structures_pdb      : combined.structures_pdb.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         msa                 : combined.msa.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         entities            : combined.entities.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
         pae                 : combined.pae.inject(Channel.empty()) { acc, ch -> acc.mix(ch) },
@@ -425,7 +478,7 @@ workflow PROTEINFOLD {
         raw                 : combined.raw.inject(Channel.empty()) { acc, ch -> acc.mix(ch) }
     ]
     ch_top_ranked_structure = ch_batch.top_ranked_structure
-    ch_structures = ch_batch.structures_pdb.mix(ch_batch.structures)
+    ch_structures = ch_batch.structures
 
     emit:
     top_ranked_pdb  = ch_top_ranked_structure
