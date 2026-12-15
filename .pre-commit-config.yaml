@@ -16,6 +16,7 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
+              fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$
       - id: end-of-file-fixer
@@ -25,6 +26,7 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
+              fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$
       - id: check-added-large-files

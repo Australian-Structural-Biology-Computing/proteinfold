@@ -32,6 +32,19 @@
                 "exists": true,
                 "pattern": "^\\S+\\.a3m$",
                 "errorMessage": "MSA file must exist, cannot contain spaces and must have extension '.a3m'"
+            },
+            "msa_type": {
+                "type": "string",
+                "description": "Reporting label for the supplied MSA (e.g. query_only, hmmer, mmseqs2); does not change inference",
+                "meta": ["msa_type"]
+            },
+            "reference": {
+                "type": "string",
+                "format": "file-path",
+                "exists": true,
+                "pattern": "^\\S+\\.(pdb|cif|mmcif)$",
+                "errorMessage": "Reference structure must exist, cannot contain spaces and must have extension '.pdb', '.cif' or '.mmcif'",
+                "meta": ["reference"]
             }
         },
         "required": ["fasta"],

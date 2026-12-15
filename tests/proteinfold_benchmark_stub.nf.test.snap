@@ -1,0 +1,24 @@
+{
+    "published benchmark summary reports the public mode and resolved MSA source": {
+        "content": [
+            [
+                "NFCORE_PROTEINFOLD:BENCHMARK:BENCHMARK_STRUCTURE:openstructure",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:generate_multiqc_contents.py",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_MULTIQC_CONTENTS:python",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:generate_report.py",
+                "NFCORE_PROTEINFOLD:POST_PROCESSING:GENERATE_REPORT:python",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:ESMFOLD2:alphafold3_colabfold",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:ESMFOLD2:colabfold",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:ESMFOLD2:colabfold_commit",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:ESMFOLD2:jax",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_COLABFOLD_SEARCH:MMSEQS_COLABFOLDSEARCH_BATCH:colabfold_search",
+                "NFCORE_PROTEINFOLD:PROTEINFOLD:MSA_COLABFOLD_SEARCH:MMSEQS_COLABFOLDSEARCH_BATCH:mmseqs"
+            ]
+        ],
+        "timestamp": "2026-12-14T11:11:35.152941143",
+        "meta": {
+            "nf-test": "0.9.4",
+            "nextflow": "25.10.4"
+        }
+    }
+}

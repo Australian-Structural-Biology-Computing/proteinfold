@@ -1,0 +1,52 @@
+nextflow_pipeline {
+
+    name "Test proteinfold benchmark reporting (stub)"
+    script "../main.nf"
+    tag "pipeline"
+    tag "benchmark"
+    profile "test_proteinfold"
+
+    test("published benchmark summary reports the public mode and resolved MSA source") {
+        setup {
+            new File("${outputDir}/bench.fasta").text = '>bench\nACDEFGHIKLMNPQRSTVWY\n'
+            new File("${outputDir}/loose.fasta").text = '>loose\nACDEFGHIKLMNPQRSTVWY\n'
+            new File("${outputDir}/benchmark_samplesheet.csv").text = [
+                'id,fasta,reference,msa_type',
+                "bench,${outputDir}/bench.fasta,${projectDir}/tests/fixtures/benchmark/reference.pdb,fixture-msa",
+                "loose,${outputDir}/loose.fasta,,not-benchmarked",
+            ].join('\n') + '\n'
+        }
+
+        when {
+            params {
+                outdir                 = "$outputDir"
+                mode                   = 'esmfold2'
+                input                  = "${outputDir}/benchmark_samplesheet.csv"
+                colabfold_num_recycles = 7
+            }
+        }
+
+        then {
+            assert workflow.success
+            def lines = new File("${outputDir}/benchmark/benchmark_summary.csv").readLines()
+            assert lines.size() == 2
+            def columns = lines[0].split(',') as List
+            def row = lines[1].split(',', columns.size())
+            assert row[columns.indexOf('sample')] == 'bench'
+            assert row[columns.indexOf('mode')] == 'esmfold2'
+            assert row[columns.indexOf('msa_type')] == 'fixture-msa'
+            def cell = row[columns.indexOf('settings_json')]
+            def parser = new groovy.json.JsonSlurper()
+            def settings = parser.parseText(cell[1..-2].replace('""', '"'))
+            assert settings.msa_tool == 'colabfold_search'
+            assert settings.colabfold_num_recycles == 7
+            def configId = row[columns.indexOf('configuration_id')]
+            def report = parser.parse(new File("${outputDir}/benchmark/esmfold2/${configId}/bench.json"))
+            assert report.configuration.configuration_id == configId
+            assert report.configuration.msa_type == 'fixture-msa'
+            assert report.configuration.settings == settings
+            def versions = removeNextflowVersion("$outputDir/pipeline_info/nf_core_proteinfold_software_mqc_versions.yml")
+            assert snapshot(versions.keySet().toList().sort()).match()
+        }
+    }
+}

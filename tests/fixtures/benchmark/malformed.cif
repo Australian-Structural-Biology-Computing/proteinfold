@@ -1,0 +1,1 @@
+This deliberately malformed mmCIF file tests parser failure reporting.

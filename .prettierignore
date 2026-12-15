@@ -13,3 +13,5 @@ tests/fixtures/cpu_outputs/
 ro-crate-metadata.json
 modules/nf-core/
 subworkflows/nf-core/
+
+fabp-benchmark-report/benchmark/**/*.json

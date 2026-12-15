@@ -1,0 +1,2934 @@
+{
+  "schema_version": 2,
+  "execution_status": "success",
+  "evaluation_status": "scored",
+  "failure_reason": null,
+  "scoring_scope": "single_chain",
+  "lddt": 0.91,
+  "tm_score": 0.985,
+  "mask_policy": "shared_sequence_aligned_residues_with_CA",
+  "model_sha256": "2fa2c2af4067408b4ece2df94692add44964540ff66fd0955d8149eefe4515b8",
+  "reference_sha256": "8d7baa34a0f97e20e8d65abbff58dbfdcd4ea3c76949445c8492ca3e853c0f50",
+  "model_residues": 132,
+  "reference_residues": 131,
+  "model_chain_count": 1,
+  "reference_chain_count": 1,
+  "input_alignment": {
+    "reference_chains": [
+      "A"
+    ],
+    "model_chains": [
+      "A"
+    ],
+    "chem_groups": [
+      [
+        "A"
+      ]
+    ],
+    "chem_mapping": [
+      [
+        "A"
+      ]
+    ],
+    "mdl_chains_without_chem_mapping": [],
+    "chain_mapping": {
+      "A": "A"
+    },
+    "aln": [
+      ">reference:A\n-VEAFCATWKLTNSQNFDEYMKALGVGFATRQVGNVTKPTVIISQEGDKVVIRTLSTFKNTEISFQLGEEFDETTADDRNCKSVVSLDGDKLVHIQKWDGKETNFVREIKDGKMVMTLTFGDVVAVRHYEKA\n>model:A\nMVEAFCATWKLTNSQNFDEYMKALGVGFATRQVGNVTKPTVIISQEGDKVVIRTLSTFKNTEISFQLGEEFDETTADDRNCKSVVSLDGDKLVHIQKWDGKETNFVREIKDGKMVMTLTFGDVVAVRHYEKA"
+    ],
+    "inconsistent_residues": [],
+    "aligned_residues": [
+      {
+        "model": {
+          "chain": "A",
+          "residues": [
+            {
+              "olc": "M",
+              "num": "1."
+            },
+            {
+              "olc": "V",
+              "num": "2."
+            },
+            {
+              "olc": "E",
+              "num": "3."
+            },
+            {
+              "olc": "A",
+              "num": "4."
+            },
+            {
+              "olc": "F",
+              "num": "5."
+            },
+            {
+              "olc": "C",
+              "num": "6."
+            },
+            {
+              "olc": "A",
+              "num": "7."
+            },
+            {
+              "olc": "T",
+              "num": "8."
+            },
+            {
+              "olc": "W",
+              "num": "9."
+            },
+            {
+              "olc": "K",
+              "num": "10."
+            },
+            {
+              "olc": "L",
+              "num": "11."
+            },
+            {
+              "olc": "T",
+              "num": "12."
+            },
+            {
+              "olc": "N",
+              "num": "13."
+            },
+            {
+              "olc": "S",
+              "num": "14."
+            },
+            {
+              "olc": "Q",
+              "num": "15."
+            },
+            {
+              "olc": "N",
+              "num": "16."
+            },
+            {
+              "olc": "F",
+              "num": "17."
+            },
+            {
+              "olc": "D",
+              "num": "18."
+            },
+            {
+              "olc": "E",
+              "num": "19."
+            },
+            {
+              "olc": "Y",
+              "num": "20."
+            },
+            {
+              "olc": "M",
+              "num": "21."
+            },
+            {
+              "olc": "K",
+              "num": "22."
+            },
+            {
+              "olc": "A",
+              "num": "23."
+            },
+            {
+              "olc": "L",
+              "num": "24."
+            },
+            {
+              "olc": "G",
+              "num": "25."
+            },
+            {
+              "olc": "V",
+              "num": "26."
+            },
+            {
+              "olc": "G",
+              "num": "27."
+            },
+            {
+              "olc": "F",
+              "num": "28."
+            },
+            {
+              "olc": "A",
+              "num": "29."
+            },
+            {
+              "olc": "T",
+              "num": "30."
+            },
+            {
+              "olc": "R",
+              "num": "31."
+            },
+            {
+              "olc": "Q",
+              "num": "32."
+            },
+            {
+              "olc": "V",
+              "num": "33."
+            },
+            {
+              "olc": "G",
+              "num": "34."
+            },
+            {
+              "olc": "N",
+              "num": "35."
+            },
+            {
+              "olc": "V",
+              "num": "36."
+            },
+            {
+              "olc": "T",
+              "num": "37."
+            },
+            {
+              "olc": "K",
+              "num": "38."
+            },
+            {
+              "olc": "P",
+              "num": "39."
+            },
+            {
+              "olc": "T",
+              "num": "40."
+            },
+            {
+              "olc": "V",
+              "num": "41."
+            },
+            {
+              "olc": "I",
+              "num": "42."
+            },
+            {
+              "olc": "I",
+              "num": "43."
+            },
+            {
+              "olc": "S",
+              "num": "44."
+            },
+            {
+              "olc": "Q",
+              "num": "45."
+            },
+            {
+              "olc": "E",
+              "num": "46."
+            },
+            {
+              "olc": "G",
+              "num": "47."
+            },
+            {
+              "olc": "D",
+              "num": "48."
+            },
+            {
+              "olc": "K",
+              "num": "49."
+            },
+            {
+              "olc": "V",
+              "num": "50."
+            },
+            {
+              "olc": "V",
+              "num": "51."
+            },
+            {
+              "olc": "I",
+              "num": "52."
+            },
+            {
+              "olc": "R",
+              "num": "53."
+            },
+            {
+              "olc": "T",
+              "num": "54."
+            },
+            {
+              "olc": "L",
+              "num": "55."
+            },
+            {
+              "olc": "S",
+              "num": "56."
+            },
+            {
+              "olc": "T",
+              "num": "57."
+            },
+            {
+              "olc": "F",
+              "num": "58."
+            },
+            {
+              "olc": "K",
+              "num": "59."
+            },
+            {
+              "olc": "N",
+              "num": "60."
+            },
+            {
+              "olc": "T",
+              "num": "61."
+            },
+            {
+              "olc": "E",
+              "num": "62."
+            },
+            {
+              "olc": "I",
+              "num": "63."
+            },
+            {
+              "olc": "S",
+              "num": "64."
+            },
+            {
+              "olc": "F",
+              "num": "65."
+            },
+            {
+              "olc": "Q",
+              "num": "66."
+            },
+            {
+              "olc": "L",
+              "num": "67."
+            },
+            {
+              "olc": "G",
+              "num": "68."
+            },
+            {
+              "olc": "E",
+              "num": "69."
+            },
+            {
+              "olc": "E",
+              "num": "70."
+            },
+            {
+              "olc": "F",
+              "num": "71."
+            },
+            {
+              "olc": "D",
+              "num": "72."
+            },
+            {
+              "olc": "E",
+              "num": "73."
+            },
+            {
+              "olc": "T",
+              "num": "74."
+            },
+            {
+              "olc": "T",
+              "num": "75."
+            },
+            {
+              "olc": "A",
+              "num": "76."
+            },
+            {
+              "olc": "D",
+              "num": "77."
+            },
+            {
+              "olc": "D",
+              "num": "78."
+            },
+            {
+              "olc": "R",
+              "num": "79."
+            },
+            {
+              "olc": "N",
+              "num": "80."
+            },
+            {
+              "olc": "C",
+              "num": "81."
+            },
+            {
+              "olc": "K",
+              "num": "82."
+            },
+            {
+              "olc": "S",
+              "num": "83."
+            },
+            {
+              "olc": "V",
+              "num": "84."
+            },
+            {
+              "olc": "V",
+              "num": "85."
+            },
+            {
+              "olc": "S",
+              "num": "86."
+            },
+            {
+              "olc": "L",
+              "num": "87."
+            },
+            {
+              "olc": "D",
+              "num": "88."
+            },
+            {
+              "olc": "G",
+              "num": "89."
+            },
+            {
+              "olc": "D",
+              "num": "90."
+            },
+            {
+              "olc": "K",
+              "num": "91."
+            },
+            {
+              "olc": "L",
+              "num": "92."
+            },
+            {
+              "olc": "V",
+              "num": "93."
+            },
+            {
+              "olc": "H",
+              "num": "94."
+            },
+            {
+              "olc": "I",
+              "num": "95."
+            },
+            {
+              "olc": "Q",
+              "num": "96."
+            },
+            {
+              "olc": "K",
+              "num": "97."
+            },
+            {
+              "olc": "W",
+              "num": "98."
+            },
+            {
+              "olc": "D",
+              "num": "99."
+            },
+            {
+              "olc": "G",
+              "num": "100."
+            },
+            {
+              "olc": "K",
+              "num": "101."
+            },
+            {
+              "olc": "E",
+              "num": "102."
+            },
+            {
+              "olc": "T",
+              "num": "103."
+            },
+            {
+              "olc": "N",
+              "num": "104."
+            },
+            {
+              "olc": "F",
+              "num": "105."
+            },
+            {
+              "olc": "V",
+              "num": "106."
+            },
+            {
+              "olc": "R",
+              "num": "107."
+            },
+            {
+              "olc": "E",
+              "num": "108."
+            },
+            {
+              "olc": "I",
+              "num": "109."
+            },
+            {
+              "olc": "K",
+              "num": "110."
+            },
+            {
+              "olc": "D",
+              "num": "111."
+            },
+            {
+              "olc": "G",
+              "num": "112."
+            },
+            {
+              "olc": "K",
+              "num": "113."
+            },
+            {
+              "olc": "M",
+              "num": "114."
+            },
+            {
+              "olc": "V",
+              "num": "115."
+            },
+            {
+              "olc": "M",
+              "num": "116."
+            },
+            {
+              "olc": "T",
+              "num": "117."
+            },
+            {
+              "olc": "L",
+              "num": "118."
+            },
+            {
+              "olc": "T",
+              "num": "119."
+            },
+            {
+              "olc": "F",
+              "num": "120."
+            },
+            {
+              "olc": "G",
+              "num": "121."
+            },
+            {
+              "olc": "D",
+              "num": "122."
+            },
+            {
+              "olc": "V",
+              "num": "123."
+            },
+            {
+              "olc": "V",
+              "num": "124."
+            },
+            {
+              "olc": "A",
+              "num": "125."
+            },
+            {
+              "olc": "V",
+              "num": "126."
+            },
+            {
+              "olc": "R",
+              "num": "127."
+            },
+            {
+              "olc": "H",
+              "num": "128."
+            },
+            {
+              "olc": "Y",
+              "num": "129."
+            },
+            {
+              "olc": "E",
+              "num": "130."
+            },
+            {
+              "olc": "K",
+              "num": "131."
+            },
+            {
+              "olc": "A",
+              "num": "132."
+            }
+          ]
+        },
+        "reference": {
+          "chain": "A",
+          "residues": [
+            null,
+            {
+              "olc": "V",
+              "num": "1."
+            },
+            {
+              "olc": "E",
+              "num": "2."
+            },
+            {
+              "olc": "A",
+              "num": "3."
+            },
+            {
+              "olc": "F",
+              "num": "4."
+            },
+            {
+              "olc": "C",
+              "num": "5."
+            },
+            {
+              "olc": "A",
+              "num": "6."
+            },
+            {
+              "olc": "T",
+              "num": "7."
+            },
+            {
+              "olc": "W",
+              "num": "8."
+            },
+            {
+              "olc": "K",
+              "num": "9."
+            },
+            {
+              "olc": "L",
+              "num": "10."
+            },
+            {
+              "olc": "T",
+              "num": "11."
+            },
+            {
+              "olc": "N",
+              "num": "12."
+            },
+            {
+              "olc": "S",
+              "num": "13."
+            },
+            {
+              "olc": "Q",
+              "num": "14."
+            },
+            {
+              "olc": "N",
+              "num": "15."
+            },
+            {
+              "olc": "F",
+              "num": "16."
+            },
+            {
+              "olc": "D",
+              "num": "17."
+            },
+            {
+              "olc": "E",
+              "num": "18."
+            },
+            {
+              "olc": "Y",
+              "num": "19."
+            },
+            {
+              "olc": "M",
+              "num": "20."
+            },
+            {
+              "olc": "K",
+              "num": "21."
+            },
+            {
+              "olc": "A",
+              "num": "22."
+            },
+            {
+              "olc": "L",
+              "num": "23."
+            },
+            {
+              "olc": "G",
+              "num": "24."
+            },
+            {
+              "olc": "V",
+              "num": "25."
+            },
+            {
+              "olc": "G",
+              "num": "26."
+            },
+            {
+              "olc": "F",
+              "num": "27."
+            },
+            {
+              "olc": "A",
+              "num": "28."
+            },
+            {
+              "olc": "T",
+              "num": "29."
+            },
+            {
+              "olc": "R",
+              "num": "30."
+            },
+            {
+              "olc": "Q",
+              "num": "31."
+            },
+            {
+              "olc": "V",
+              "num": "32."
+            },
+            {
+              "olc": "G",
+              "num": "33."
+            },
+            {
+              "olc": "N",
+              "num": "34."
+            },
+            {
+              "olc": "V",
+              "num": "35."
+            },
+            {
+              "olc": "T",
+              "num": "36."
+            },
+            {
+              "olc": "K",
+              "num": "37."
+            },
+            {
+              "olc": "P",
+              "num": "38."
+            },
+            {
+              "olc": "T",
+              "num": "39."
+            },
+            {
+              "olc": "V",
+              "num": "40."
+            },
+            {
+              "olc": "I",
+              "num": "41."
+            },
+            {
+              "olc": "I",
+              "num": "42."
+            },
+            {
+              "olc": "S",
+              "num": "43."
+            },
+            {
+              "olc": "Q",
+              "num": "44."
+            },
+            {
+              "olc": "E",
+              "num": "45."
+            },
+            {
+              "olc": "G",
+              "num": "46."
+            },
+            {
+              "olc": "D",
+              "num": "47."
+            },
+            {
+              "olc": "K",
+              "num": "48."
+            },
+            {
+              "olc": "V",
+              "num": "49."
+            },
+            {
+              "olc": "V",
+              "num": "50."
+            },
+            {
+              "olc": "I",
+              "num": "51."
+            },
+            {
+              "olc": "R",
+              "num": "52."
+            },
+            {
+              "olc": "T",
+              "num": "53."
+            },
+            {
+              "olc": "L",
+              "num": "54."
+            },
+            {
+              "olc": "S",
+              "num": "55."
+            },
+            {
+              "olc": "T",
+              "num": "56."
+            },
+            {
+              "olc": "F",
+              "num": "57."
+            },
+            {
+              "olc": "K",
+              "num": "58."
+            },
+            {
+              "olc": "N",
+              "num": "59."
+            },
+            {
+              "olc": "T",
+              "num": "60."
+            },
+            {
+              "olc": "E",
+              "num": "61."
+            },
+            {
+              "olc": "I",
+              "num": "62."
+            },
+            {
+              "olc": "S",
+              "num": "63."
+            },
+            {
+              "olc": "F",
+              "num": "64."
+            },
+            {
+              "olc": "Q",
+              "num": "65."
+            },
+            {
+              "olc": "L",
+              "num": "66."
+            },
+            {
+              "olc": "G",
+              "num": "67."
+            },
+            {
+              "olc": "E",
+              "num": "68."
+            },
+            {
+              "olc": "E",
+              "num": "69."
+            },
+            {
+              "olc": "F",
+              "num": "70."
+            },
+            {
+              "olc": "D",
+              "num": "71."
+            },
+            {
+              "olc": "E",
+              "num": "72."
+            },
+            {
+              "olc": "T",
+              "num": "73."
+            },
+            {
+              "olc": "T",
+              "num": "74."
+            },
+            {
+              "olc": "A",
+              "num": "75."
+            },
+            {
+              "olc": "D",
+              "num": "76."
+            },
+            {
+              "olc": "D",
+              "num": "77."
+            },
+            {
+              "olc": "R",
+              "num": "78."
+            },
+            {
+              "olc": "N",
+              "num": "79."
+            },
+            {
+              "olc": "C",
+              "num": "80."
+            },
+            {
+              "olc": "K",
+              "num": "81."
+            },
+            {
+              "olc": "S",
+              "num": "82."
+            },
+            {
+              "olc": "V",
+              "num": "83."
+            },
+            {
+              "olc": "V",
+              "num": "84."
+            },
+            {
+              "olc": "S",
+              "num": "85."
+            },
+            {
+              "olc": "L",
+              "num": "86."
+            },
+            {
+              "olc": "D",
+              "num": "87."
+            },
+            {
+              "olc": "G",
+              "num": "88."
+            },
+            {
+              "olc": "D",
+              "num": "89."
+            },
+            {
+              "olc": "K",
+              "num": "90."
+            },
+            {
+              "olc": "L",
+              "num": "91."
+            },
+            {
+              "olc": "V",
+              "num": "92."
+            },
+            {
+              "olc": "H",
+              "num": "93."
+            },
+            {
+              "olc": "I",
+              "num": "94."
+            },
+            {
+              "olc": "Q",
+              "num": "95."
+            },
+            {
+              "olc": "K",
+              "num": "96."
+            },
+            {
+              "olc": "W",
+              "num": "97."
+            },
+            {
+              "olc": "D",
+              "num": "98."
+            },
+            {
+              "olc": "G",
+              "num": "99."
+            },
+            {
+              "olc": "K",
+              "num": "100."
+            },
+            {
+              "olc": "E",
+              "num": "101."
+            },
+            {
+              "olc": "T",
+              "num": "102."
+            },
+            {
+              "olc": "N",
+              "num": "103."
+            },
+            {
+              "olc": "F",
+              "num": "104."
+            },
+            {
+              "olc": "V",
+              "num": "105."
+            },
+            {
+              "olc": "R",
+              "num": "106."
+            },
+            {
+              "olc": "E",
+              "num": "107."
+            },
+            {
+              "olc": "I",
+              "num": "108."
+            },
+            {
+              "olc": "K",
+              "num": "109."
+            },
+            {
+              "olc": "D",
+              "num": "110."
+            },
+            {
+              "olc": "G",
+              "num": "111."
+            },
+            {
+              "olc": "K",
+              "num": "112."
+            },
+            {
+              "olc": "M",
+              "num": "113."
+            },
+            {
+              "olc": "V",
+              "num": "114."
+            },
+            {
+              "olc": "M",
+              "num": "115."
+            },
+            {
+              "olc": "T",
+              "num": "116."
+            },
+            {
+              "olc": "L",
+              "num": "117."
+            },
+            {
+              "olc": "T",
+              "num": "118."
+            },
+            {
+              "olc": "F",
+              "num": "119."
+            },
+            {
+              "olc": "G",
+              "num": "120."
+            },
+            {
+              "olc": "D",
+              "num": "121."
+            },
+            {
+              "olc": "V",
+              "num": "122."
+            },
+            {
+              "olc": "V",
+              "num": "123."
+            },
+            {
+              "olc": "A",
+              "num": "124."
+            },
+            {
+              "olc": "V",
+              "num": "125."
+            },
+            {
+              "olc": "R",
+              "num": "126."
+            },
+            {
+              "olc": "H",
+              "num": "127."
+            },
+            {
+              "olc": "Y",
+              "num": "128."
+            },
+            {
+              "olc": "E",
+              "num": "129."
+            },
+            {
+              "olc": "K",
+              "num": "130."
+            },
+            {
+              "olc": "A",
+              "num": "131."
+            }
+          ]
+        }
+      }
+    ],
+    "arguments": {
+      "model": "model/AF-O15540-F1-model_v6.pdb",
+      "reference": "reference/1fdq_chainA.pdb",
+      "output": "/tmp/tmpu1tz3hto/alignment.json",
+      "model_format": null,
+      "reference_format": null,
+      "model_biounit": null,
+      "reference_biounit": null,
+      "residue_number_alignment": false,
+      "enforce_consistency": true,
+      "dump_structures": false,
+      "dump_suffix": "_compare_structures",
+      "fault_tolerant": false,
+      "chain_mapping": null,
+      "lddt": false,
+      "local_lddt": false,
+      "aa_local_lddt": false,
+      "bb_lddt": false,
+      "bb_local_lddt": false,
+      "ilddt": false,
+      "cad_score": false,
+      "local_cad_score": false,
+      "cad_exec": null,
+      "usalign_exec": null,
+      "oum": false,
+      "qs_score": false,
+      "dockq": false,
+      "dockq_capri_peptide": false,
+      "ics": false,
+      "ics_trimmed": false,
+      "ips": false,
+      "ips_trimmed": false,
+      "rigid_scores": false,
+      "patch_scores": false,
+      "tm_score": false,
+      "lddt_no_stereochecks": false,
+      "n_max_naive": 40320,
+      "dump_aligned_residues": true,
+      "dump_pepnuc_alns": false,
+      "dump_pepnuc_aligned_residues": false,
+      "min_pep_length": 6,
+      "min_nuc_length": 4,
+      "verbosity": 2,
+      "lddt_add_mdl_contacts": false,
+      "lddt_inclusion_radius": 15.0,
+      "chem_group_seqid_thresh": 95.0,
+      "chem_map_seqid_thresh": 70.0,
+      "seqres": null,
+      "trg_seqres_mapping": null
+    },
+    "log": [
+      {
+        "message": "Loading data",
+        "level": "Script"
+      },
+      {
+        "message": "Cleaning up input structures",
+        "level": "Script"
+      },
+      {
+        "message": "Computing chain mapping",
+        "level": "Script"
+      }
+    ],
+    "ost_version": "2.12.0",
+    "status": "SUCCESS"
+  },
+  "ost_version": "2.12.0",
+  "residue_mask": {
+    "included_pairs": [
+      {
+        "reference": "A.1.",
+        "model": "A.2."
+      },
+      {
+        "reference": "A.2.",
+        "model": "A.3."
+      },
+      {
+        "reference": "A.3.",
+        "model": "A.4."
+      },
+      {
+        "reference": "A.4.",
+        "model": "A.5."
+      },
+      {
+        "reference": "A.5.",
+        "model": "A.6."
+      },
+      {
+        "reference": "A.6.",
+        "model": "A.7."
+      },
+      {
+        "reference": "A.7.",
+        "model": "A.8."
+      },
+      {
+        "reference": "A.8.",
+        "model": "A.9."
+      },
+      {
+        "reference": "A.9.",
+        "model": "A.10."
+      },
+      {
+        "reference": "A.10.",
+        "model": "A.11."
+      },
+      {
+        "reference": "A.11.",
+        "model": "A.12."
+      },
+      {
+        "reference": "A.12.",
+        "model": "A.13."
+      },
+      {
+        "reference": "A.13.",
+        "model": "A.14."
+      },
+      {
+        "reference": "A.14.",
+        "model": "A.15."
+      },
+      {
+        "reference": "A.15.",
+        "model": "A.16."
+      },
+      {
+        "reference": "A.16.",
+        "model": "A.17."
+      },
+      {
+        "reference": "A.17.",
+        "model": "A.18."
+      },
+      {
+        "reference": "A.18.",
+        "model": "A.19."
+      },
+      {
+        "reference": "A.19.",
+        "model": "A.20."
+      },
+      {
+        "reference": "A.20.",
+        "model": "A.21."
+      },
+      {
+        "reference": "A.21.",
+        "model": "A.22."
+      },
+      {
+        "reference": "A.22.",
+        "model": "A.23."
+      },
+      {
+        "reference": "A.23.",
+        "model": "A.24."
+      },
+      {
+        "reference": "A.24.",
+        "model": "A.25."
+      },
+      {
+        "reference": "A.25.",
+        "model": "A.26."
+      },
+      {
+        "reference": "A.26.",
+        "model": "A.27."
+      },
+      {
+        "reference": "A.27.",
+        "model": "A.28."
+      },
+      {
+        "reference": "A.28.",
+        "model": "A.29."
+      },
+      {
+        "reference": "A.29.",
+        "model": "A.30."
+      },
+      {
+        "reference": "A.30.",
+        "model": "A.31."
+      },
+      {
+        "reference": "A.31.",
+        "model": "A.32."
+      },
+      {
+        "reference": "A.32.",
+        "model": "A.33."
+      },
+      {
+        "reference": "A.33.",
+        "model": "A.34."
+      },
+      {
+        "reference": "A.34.",
+        "model": "A.35."
+      },
+      {
+        "reference": "A.35.",
+        "model": "A.36."
+      },
+      {
+        "reference": "A.36.",
+        "model": "A.37."
+      },
+      {
+        "reference": "A.37.",
+        "model": "A.38."
+      },
+      {
+        "reference": "A.38.",
+        "model": "A.39."
+      },
+      {
+        "reference": "A.39.",
+        "model": "A.40."
+      },
+      {
+        "reference": "A.40.",
+        "model": "A.41."
+      },
+      {
+        "reference": "A.41.",
+        "model": "A.42."
+      },
+      {
+        "reference": "A.42.",
+        "model": "A.43."
+      },
+      {
+        "reference": "A.43.",
+        "model": "A.44."
+      },
+      {
+        "reference": "A.44.",
+        "model": "A.45."
+      },
+      {
+        "reference": "A.45.",
+        "model": "A.46."
+      },
+      {
+        "reference": "A.46.",
+        "model": "A.47."
+      },
+      {
+        "reference": "A.47.",
+        "model": "A.48."
+      },
+      {
+        "reference": "A.48.",
+        "model": "A.49."
+      },
+      {
+        "reference": "A.49.",
+        "model": "A.50."
+      },
+      {
+        "reference": "A.50.",
+        "model": "A.51."
+      },
+      {
+        "reference": "A.51.",
+        "model": "A.52."
+      },
+      {
+        "reference": "A.52.",
+        "model": "A.53."
+      },
+      {
+        "reference": "A.53.",
+        "model": "A.54."
+      },
+      {
+        "reference": "A.54.",
+        "model": "A.55."
+      },
+      {
+        "reference": "A.55.",
+        "model": "A.56."
+      },
+      {
+        "reference": "A.56.",
+        "model": "A.57."
+      },
+      {
+        "reference": "A.57.",
+        "model": "A.58."
+      },
+      {
+        "reference": "A.58.",
+        "model": "A.59."
+      },
+      {
+        "reference": "A.59.",
+        "model": "A.60."
+      },
+      {
+        "reference": "A.60.",
+        "model": "A.61."
+      },
+      {
+        "reference": "A.61.",
+        "model": "A.62."
+      },
+      {
+        "reference": "A.62.",
+        "model": "A.63."
+      },
+      {
+        "reference": "A.63.",
+        "model": "A.64."
+      },
+      {
+        "reference": "A.64.",
+        "model": "A.65."
+      },
+      {
+        "reference": "A.65.",
+        "model": "A.66."
+      },
+      {
+        "reference": "A.66.",
+        "model": "A.67."
+      },
+      {
+        "reference": "A.67.",
+        "model": "A.68."
+      },
+      {
+        "reference": "A.68.",
+        "model": "A.69."
+      },
+      {
+        "reference": "A.69.",
+        "model": "A.70."
+      },
+      {
+        "reference": "A.70.",
+        "model": "A.71."
+      },
+      {
+        "reference": "A.71.",
+        "model": "A.72."
+      },
+      {
+        "reference": "A.72.",
+        "model": "A.73."
+      },
+      {
+        "reference": "A.73.",
+        "model": "A.74."
+      },
+      {
+        "reference": "A.74.",
+        "model": "A.75."
+      },
+      {
+        "reference": "A.75.",
+        "model": "A.76."
+      },
+      {
+        "reference": "A.76.",
+        "model": "A.77."
+      },
+      {
+        "reference": "A.77.",
+        "model": "A.78."
+      },
+      {
+        "reference": "A.78.",
+        "model": "A.79."
+      },
+      {
+        "reference": "A.79.",
+        "model": "A.80."
+      },
+      {
+        "reference": "A.80.",
+        "model": "A.81."
+      },
+      {
+        "reference": "A.81.",
+        "model": "A.82."
+      },
+      {
+        "reference": "A.82.",
+        "model": "A.83."
+      },
+      {
+        "reference": "A.83.",
+        "model": "A.84."
+      },
+      {
+        "reference": "A.84.",
+        "model": "A.85."
+      },
+      {
+        "reference": "A.85.",
+        "model": "A.86."
+      },
+      {
+        "reference": "A.86.",
+        "model": "A.87."
+      },
+      {
+        "reference": "A.87.",
+        "model": "A.88."
+      },
+      {
+        "reference": "A.88.",
+        "model": "A.89."
+      },
+      {
+        "reference": "A.89.",
+        "model": "A.90."
+      },
+      {
+        "reference": "A.90.",
+        "model": "A.91."
+      },
+      {
+        "reference": "A.91.",
+        "model": "A.92."
+      },
+      {
+        "reference": "A.92.",
+        "model": "A.93."
+      },
+      {
+        "reference": "A.93.",
+        "model": "A.94."
+      },
+      {
+        "reference": "A.94.",
+        "model": "A.95."
+      },
+      {
+        "reference": "A.95.",
+        "model": "A.96."
+      },
+      {
+        "reference": "A.96.",
+        "model": "A.97."
+      },
+      {
+        "reference": "A.97.",
+        "model": "A.98."
+      },
+      {
+        "reference": "A.98.",
+        "model": "A.99."
+      },
+      {
+        "reference": "A.99.",
+        "model": "A.100."
+      },
+      {
+        "reference": "A.100.",
+        "model": "A.101."
+      },
+      {
+        "reference": "A.101.",
+        "model": "A.102."
+      },
+      {
+        "reference": "A.102.",
+        "model": "A.103."
+      },
+      {
+        "reference": "A.103.",
+        "model": "A.104."
+      },
+      {
+        "reference": "A.104.",
+        "model": "A.105."
+      },
+      {
+        "reference": "A.105.",
+        "model": "A.106."
+      },
+      {
+        "reference": "A.106.",
+        "model": "A.107."
+      },
+      {
+        "reference": "A.107.",
+        "model": "A.108."
+      },
+      {
+        "reference": "A.108.",
+        "model": "A.109."
+      },
+      {
+        "reference": "A.109.",
+        "model": "A.110."
+      },
+      {
+        "reference": "A.110.",
+        "model": "A.111."
+      },
+      {
+        "reference": "A.111.",
+        "model": "A.112."
+      },
+      {
+        "reference": "A.112.",
+        "model": "A.113."
+      },
+      {
+        "reference": "A.113.",
+        "model": "A.114."
+      },
+      {
+        "reference": "A.114.",
+        "model": "A.115."
+      },
+      {
+        "reference": "A.115.",
+        "model": "A.116."
+      },
+      {
+        "reference": "A.116.",
+        "model": "A.117."
+      },
+      {
+        "reference": "A.117.",
+        "model": "A.118."
+      },
+      {
+        "reference": "A.118.",
+        "model": "A.119."
+      },
+      {
+        "reference": "A.119.",
+        "model": "A.120."
+      },
+      {
+        "reference": "A.120.",
+        "model": "A.121."
+      },
+      {
+        "reference": "A.121.",
+        "model": "A.122."
+      },
+      {
+        "reference": "A.122.",
+        "model": "A.123."
+      },
+      {
+        "reference": "A.123.",
+        "model": "A.124."
+      },
+      {
+        "reference": "A.124.",
+        "model": "A.125."
+      },
+      {
+        "reference": "A.125.",
+        "model": "A.126."
+      },
+      {
+        "reference": "A.126.",
+        "model": "A.127."
+      },
+      {
+        "reference": "A.127.",
+        "model": "A.128."
+      },
+      {
+        "reference": "A.128.",
+        "model": "A.129."
+      },
+      {
+        "reference": "A.129.",
+        "model": "A.130."
+      },
+      {
+        "reference": "A.130.",
+        "model": "A.131."
+      },
+      {
+        "reference": "A.131.",
+        "model": "A.132."
+      }
+    ],
+    "excluded_model_residues": [
+      "A.1."
+    ],
+    "excluded_reference_residues": []
+  },
+  "mask_sha256": "3a2a5f13b97a3e0c05898c488af8125e627824488d5d0657efe9c8771c5720d7",
+  "scored_residues": 131,
+  "reference_coverage": 1.0,
+  "model_coverage": 0.9924242424242424,
+  "reference_chains": [
+    "A"
+  ],
+  "model_chains": [
+    "A"
+  ],
+  "chem_groups": [
+    [
+      "A"
+    ]
+  ],
+  "chem_mapping": [
+    [
+      "A"
+    ]
+  ],
+  "mdl_chains_without_chem_mapping": [],
+  "chain_mapping": {
+    "A": "A"
+  },
+  "aln": [
+    ">reference:A\nVEAFCATWKLTNSQNFDEYMKALGVGFATRQVGNVTKPTVIISQEGDKVVIRTLSTFKNTEISFQLGEEFDETTADDRNCKSVVSLDGDKLVHIQKWDGKETNFVREIKDGKMVMTLTFGDVVAVRHYEKA\n>model:A\nVEAFCATWKLTNSQNFDEYMKALGVGFATRQVGNVTKPTVIISQEGDKVVIRTLSTFKNTEISFQLGEEFDETTADDRNCKSVVSLDGDKLVHIQKWDGKETNFVREIKDGKMVMTLTFGDVVAVRHYEKA"
+  ],
+  "inconsistent_residues": [],
+  "aligned_residues": [
+    {
+      "model": {
+        "chain": "A",
+        "residues": [
+          {
+            "olc": "V",
+            "num": "2."
+          },
+          {
+            "olc": "E",
+            "num": "3."
+          },
+          {
+            "olc": "A",
+            "num": "4."
+          },
+          {
+            "olc": "F",
+            "num": "5."
+          },
+          {
+            "olc": "C",
+            "num": "6."
+          },
+          {
+            "olc": "A",
+            "num": "7."
+          },
+          {
+            "olc": "T",
+            "num": "8."
+          },
+          {
+            "olc": "W",
+            "num": "9."
+          },
+          {
+            "olc": "K",
+            "num": "10."
+          },
+          {
+            "olc": "L",
+            "num": "11."
+          },
+          {
+            "olc": "T",
+            "num": "12."
+          },
+          {
+            "olc": "N",
+            "num": "13."
+          },
+          {
+            "olc": "S",
+            "num": "14."
+          },
+          {
+            "olc": "Q",
+            "num": "15."
+          },
+          {
+            "olc": "N",
+            "num": "16."
+          },
+          {
+            "olc": "F",
+            "num": "17."
+          },
+          {
+            "olc": "D",
+            "num": "18."
+          },
+          {
+            "olc": "E",
+            "num": "19."
+          },
+          {
+            "olc": "Y",
+            "num": "20."
+          },
+          {
+            "olc": "M",
+            "num": "21."
+          },
+          {
+            "olc": "K",
+            "num": "22."
+          },
+          {
+            "olc": "A",
+            "num": "23."
+          },
+          {
+            "olc": "L",
+            "num": "24."
+          },
+          {
+            "olc": "G",
+            "num": "25."
+          },
+          {
+            "olc": "V",
+            "num": "26."
+          },
+          {
+            "olc": "G",
+            "num": "27."
+          },
+          {
+            "olc": "F",
+            "num": "28."
+          },
+          {
+            "olc": "A",
+            "num": "29."
+          },
+          {
+            "olc": "T",
+            "num": "30."
+          },
+          {
+            "olc": "R",
+            "num": "31."
+          },
+          {
+            "olc": "Q",
+            "num": "32."
+          },
+          {
+            "olc": "V",
+            "num": "33."
+          },
+          {
+            "olc": "G",
+            "num": "34."
+          },
+          {
+            "olc": "N",
+            "num": "35."
+          },
+          {
+            "olc": "V",
+            "num": "36."
+          },
+          {
+            "olc": "T",
+            "num": "37."
+          },
+          {
+            "olc": "K",
+            "num": "38."
+          },
+          {
+            "olc": "P",
+            "num": "39."
+          },
+          {
+            "olc": "T",
+            "num": "40."
+          },
+          {
+            "olc": "V",
+            "num": "41."
+          },
+          {
+            "olc": "I",
+            "num": "42."
+          },
+          {
+            "olc": "I",
+            "num": "43."
+          },
+          {
+            "olc": "S",
+            "num": "44."
+          },
+          {
+            "olc": "Q",
+            "num": "45."
+          },
+          {
+            "olc": "E",
+            "num": "46."
+          },
+          {
+            "olc": "G",
+            "num": "47."
+          },
+          {
+            "olc": "D",
+            "num": "48."
+          },
+          {
+            "olc": "K",
+            "num": "49."
+          },
+          {
+            "olc": "V",
+            "num": "50."
+          },
+          {
+            "olc": "V",
+            "num": "51."
+          },
+          {
+            "olc": "I",
+            "num": "52."
+          },
+          {
+            "olc": "R",
+            "num": "53."
+          },
+          {
+            "olc": "T",
+            "num": "54."
+          },
+          {
+            "olc": "L",
+            "num": "55."
+          },
+          {
+            "olc": "S",
+            "num": "56."
+          },
+          {
+            "olc": "T",
+            "num": "57."
+          },
+          {
+            "olc": "F",
+            "num": "58."
+          },
+          {
+            "olc": "K",
+            "num": "59."
+          },
+          {
+            "olc": "N",
+            "num": "60."
+          },
+          {
+            "olc": "T",
+            "num": "61."
+          },
+          {
+            "olc": "E",
+            "num": "62."
+          },
+          {
+            "olc": "I",
+            "num": "63."
+          },
+          {
+            "olc": "S",
+            "num": "64."
+          },
+          {
+            "olc": "F",
+            "num": "65."
+          },
+          {
+            "olc": "Q",
+            "num": "66."
+          },
+          {
+            "olc": "L",
+            "num": "67."
+          },
+          {
+            "olc": "G",
+            "num": "68."
+          },
+          {
+            "olc": "E",
+            "num": "69."
+          },
+          {
+            "olc": "E",
+            "num": "70."
+          },
+          {
+            "olc": "F",
+            "num": "71."
+          },
+          {
+            "olc": "D",
+            "num": "72."
+          },
+          {
+            "olc": "E",
+            "num": "73."
+          },
+          {
+            "olc": "T",
+            "num": "74."
+          },
+          {
+            "olc": "T",
+            "num": "75."
+          },
+          {
+            "olc": "A",
+            "num": "76."
+          },
+          {
+            "olc": "D",
+            "num": "77."
+          },
+          {
+            "olc": "D",
+            "num": "78."
+          },
+          {
+            "olc": "R",
+            "num": "79."
+          },
+          {
+            "olc": "N",
+            "num": "80."
+          },
+          {
+            "olc": "C",
+            "num": "81."
+          },
+          {
+            "olc": "K",
+            "num": "82."
+          },
+          {
+            "olc": "S",
+            "num": "83."
+          },
+          {
+            "olc": "V",
+            "num": "84."
+          },
+          {
+            "olc": "V",
+            "num": "85."
+          },
+          {
+            "olc": "S",
+            "num": "86."
+          },
+          {
+            "olc": "L",
+            "num": "87."
+          },
+          {
+            "olc": "D",
+            "num": "88."
+          },
+          {
+            "olc": "G",
+            "num": "89."
+          },
+          {
+            "olc": "D",
+            "num": "90."
+          },
+          {
+            "olc": "K",
+            "num": "91."
+          },
+          {
+            "olc": "L",
+            "num": "92."
+          },
+          {
+            "olc": "V",
+            "num": "93."
+          },
+          {
+            "olc": "H",
+            "num": "94."
+          },
+          {
+            "olc": "I",
+            "num": "95."
+          },
+          {
+            "olc": "Q",
+            "num": "96."
+          },
+          {
+            "olc": "K",
+            "num": "97."
+          },
+          {
+            "olc": "W",
+            "num": "98."
+          },
+          {
+            "olc": "D",
+            "num": "99."
+          },
+          {
+            "olc": "G",
+            "num": "100."
+          },
+          {
+            "olc": "K",
+            "num": "101."
+          },
+          {
+            "olc": "E",
+            "num": "102."
+          },
+          {
+            "olc": "T",
+            "num": "103."
+          },
+          {
+            "olc": "N",
+            "num": "104."
+          },
+          {
+            "olc": "F",
+            "num": "105."
+          },
+          {
+            "olc": "V",
+            "num": "106."
+          },
+          {
+            "olc": "R",
+            "num": "107."
+          },
+          {
+            "olc": "E",
+            "num": "108."
+          },
+          {
+            "olc": "I",
+            "num": "109."
+          },
+          {
+            "olc": "K",
+            "num": "110."
+          },
+          {
+            "olc": "D",
+            "num": "111."
+          },
+          {
+            "olc": "G",
+            "num": "112."
+          },
+          {
+            "olc": "K",
+            "num": "113."
+          },
+          {
+            "olc": "M",
+            "num": "114."
+          },
+          {
+            "olc": "V",
+            "num": "115."
+          },
+          {
+            "olc": "M",
+            "num": "116."
+          },
+          {
+            "olc": "T",
+            "num": "117."
+          },
+          {
+            "olc": "L",
+            "num": "118."
+          },
+          {
+            "olc": "T",
+            "num": "119."
+          },
+          {
+            "olc": "F",
+            "num": "120."
+          },
+          {
+            "olc": "G",
+            "num": "121."
+          },
+          {
+            "olc": "D",
+            "num": "122."
+          },
+          {
+            "olc": "V",
+            "num": "123."
+          },
+          {
+            "olc": "V",
+            "num": "124."
+          },
+          {
+            "olc": "A",
+            "num": "125."
+          },
+          {
+            "olc": "V",
+            "num": "126."
+          },
+          {
+            "olc": "R",
+            "num": "127."
+          },
+          {
+            "olc": "H",
+            "num": "128."
+          },
+          {
+            "olc": "Y",
+            "num": "129."
+          },
+          {
+            "olc": "E",
+            "num": "130."
+          },
+          {
+            "olc": "K",
+            "num": "131."
+          },
+          {
+            "olc": "A",
+            "num": "132."
+          }
+        ]
+      },
+      "reference": {
+        "chain": "A",
+        "residues": [
+          {
+            "olc": "V",
+            "num": "1."
+          },
+          {
+            "olc": "E",
+            "num": "2."
+          },
+          {
+            "olc": "A",
+            "num": "3."
+          },
+          {
+            "olc": "F",
+            "num": "4."
+          },
+          {
+            "olc": "C",
+            "num": "5."
+          },
+          {
+            "olc": "A",
+            "num": "6."
+          },
+          {
+            "olc": "T",
+            "num": "7."
+          },
+          {
+            "olc": "W",
+            "num": "8."
+          },
+          {
+            "olc": "K",
+            "num": "9."
+          },
+          {
+            "olc": "L",
+            "num": "10."
+          },
+          {
+            "olc": "T",
+            "num": "11."
+          },
+          {
+            "olc": "N",
+            "num": "12."
+          },
+          {
+            "olc": "S",
+            "num": "13."
+          },
+          {
+            "olc": "Q",
+            "num": "14."
+          },
+          {
+            "olc": "N",
+            "num": "15."
+          },
+          {
+            "olc": "F",
+            "num": "16."
+          },
+          {
+            "olc": "D",
+            "num": "17."
+          },
+          {
+            "olc": "E",
+            "num": "18."
+          },
+          {
+            "olc": "Y",
+            "num": "19."
+          },
+          {
+            "olc": "M",
+            "num": "20."
+          },
+          {
+            "olc": "K",
+            "num": "21."
+          },
+          {
+            "olc": "A",
+            "num": "22."
+          },
+          {
+            "olc": "L",
+            "num": "23."
+          },
+          {
+            "olc": "G",
+            "num": "24."
+          },
+          {
+            "olc": "V",
+            "num": "25."
+          },
+          {
+            "olc": "G",
+            "num": "26."
+          },
+          {
+            "olc": "F",
+            "num": "27."
+          },
+          {
+            "olc": "A",
+            "num": "28."
+          },
+          {
+            "olc": "T",
+            "num": "29."
+          },
+          {
+            "olc": "R",
+            "num": "30."
+          },
+          {
+            "olc": "Q",
+            "num": "31."
+          },
+          {
+            "olc": "V",
+            "num": "32."
+          },
+          {
+            "olc": "G",
+            "num": "33."
+          },
+          {
+            "olc": "N",
+            "num": "34."
+          },
+          {
+            "olc": "V",
+            "num": "35."
+          },
+          {
+            "olc": "T",
+            "num": "36."
+          },
+          {
+            "olc": "K",
+            "num": "37."
+          },
+          {
+            "olc": "P",
+            "num": "38."
+          },
+          {
+            "olc": "T",
+            "num": "39."
+          },
+          {
+            "olc": "V",
+            "num": "40."
+          },
+          {
+            "olc": "I",
+            "num": "41."
+          },
+          {
+            "olc": "I",
+            "num": "42."
+          },
+          {
+            "olc": "S",
+            "num": "43."
+          },
+          {
+            "olc": "Q",
+            "num": "44."
+          },
+          {
+            "olc": "E",
+            "num": "45."
+          },
+          {
+            "olc": "G",
+            "num": "46."
+          },
+          {
+            "olc": "D",
+            "num": "47."
+          },
+          {
+            "olc": "K",
+            "num": "48."
+          },
+          {
+            "olc": "V",
+            "num": "49."
+          },
+          {
+            "olc": "V",
+            "num": "50."
+          },
+          {
+            "olc": "I",
+            "num": "51."
+          },
+          {
+            "olc": "R",
+            "num": "52."
+          },
+          {
+            "olc": "T",
+            "num": "53."
+          },
+          {
+            "olc": "L",
+            "num": "54."
+          },
+          {
+            "olc": "S",
+            "num": "55."
+          },
+          {
+            "olc": "T",
+            "num": "56."
+          },
+          {
+            "olc": "F",
+            "num": "57."
+          },
+          {
+            "olc": "K",
+            "num": "58."
+          },
+          {
+            "olc": "N",
+            "num": "59."
+          },
+          {
+            "olc": "T",
+            "num": "60."
+          },
+          {
+            "olc": "E",
+            "num": "61."
+          },
+          {
+            "olc": "I",
+            "num": "62."
+          },
+          {
+            "olc": "S",
+            "num": "63."
+          },
+          {
+            "olc": "F",
+            "num": "64."
+          },
+          {
+            "olc": "Q",
+            "num": "65."
+          },
+          {
+            "olc": "L",
+            "num": "66."
+          },
+          {
+            "olc": "G",
+            "num": "67."
+          },
+          {
+            "olc": "E",
+            "num": "68."
+          },
+          {
+            "olc": "E",
+            "num": "69."
+          },
+          {
+            "olc": "F",
+            "num": "70."
+          },
+          {
+            "olc": "D",
+            "num": "71."
+          },
+          {
+            "olc": "E",
+            "num": "72."
+          },
+          {
+            "olc": "T",
+            "num": "73."
+          },
+          {
+            "olc": "T",
+            "num": "74."
+          },
+          {
+            "olc": "A",
+            "num": "75."
+          },
+          {
+            "olc": "D",
+            "num": "76."
+          },
+          {
+            "olc": "D",
+            "num": "77."
+          },
+          {
+            "olc": "R",
+            "num": "78."
+          },
+          {
+            "olc": "N",
+            "num": "79."
+          },
+          {
+            "olc": "C",
+            "num": "80."
+          },
+          {
+            "olc": "K",
+            "num": "81."
+          },
+          {
+            "olc": "S",
+            "num": "82."
+          },
+          {
+            "olc": "V",
+            "num": "83."
+          },
+          {
+            "olc": "V",
+            "num": "84."
+          },
+          {
+            "olc": "S",
+            "num": "85."
+          },
+          {
+            "olc": "L",
+            "num": "86."
+          },
+          {
+            "olc": "D",
+            "num": "87."
+          },
+          {
+            "olc": "G",
+            "num": "88."
+          },
+          {
+            "olc": "D",
+            "num": "89."
+          },
+          {
+            "olc": "K",
+            "num": "90."
+          },
+          {
+            "olc": "L",
+            "num": "91."
+          },
+          {
+            "olc": "V",
+            "num": "92."
+          },
+          {
+            "olc": "H",
+            "num": "93."
+          },
+          {
+            "olc": "I",
+            "num": "94."
+          },
+          {
+            "olc": "Q",
+            "num": "95."
+          },
+          {
+            "olc": "K",
+            "num": "96."
+          },
+          {
+            "olc": "W",
+            "num": "97."
+          },
+          {
+            "olc": "D",
+            "num": "98."
+          },
+          {
+            "olc": "G",
+            "num": "99."
+          },
+          {
+            "olc": "K",
+            "num": "100."
+          },
+          {
+            "olc": "E",
+            "num": "101."
+          },
+          {
+            "olc": "T",
+            "num": "102."
+          },
+          {
+            "olc": "N",
+            "num": "103."
+          },
+          {
+            "olc": "F",
+            "num": "104."
+          },
+          {
+            "olc": "V",
+            "num": "105."
+          },
+          {
+            "olc": "R",
+            "num": "106."
+          },
+          {
+            "olc": "E",
+            "num": "107."
+          },
+          {
+            "olc": "I",
+            "num": "108."
+          },
+          {
+            "olc": "K",
+            "num": "109."
+          },
+          {
+            "olc": "D",
+            "num": "110."
+          },
+          {
+            "olc": "G",
+            "num": "111."
+          },
+          {
+            "olc": "K",
+            "num": "112."
+          },
+          {
+            "olc": "M",
+            "num": "113."
+          },
+          {
+            "olc": "V",
+            "num": "114."
+          },
+          {
+            "olc": "M",
+            "num": "115."
+          },
+          {
+            "olc": "T",
+            "num": "116."
+          },
+          {
+            "olc": "L",
+            "num": "117."
+          },
+          {
+            "olc": "T",
+            "num": "118."
+          },
+          {
+            "olc": "F",
+            "num": "119."
+          },
+          {
+            "olc": "G",
+            "num": "120."
+          },
+          {
+            "olc": "D",
+            "num": "121."
+          },
+          {
+            "olc": "V",
+            "num": "122."
+          },
+          {
+            "olc": "V",
+            "num": "123."
+          },
+          {
+            "olc": "A",
+            "num": "124."
+          },
+          {
+            "olc": "V",
+            "num": "125."
+          },
+          {
+            "olc": "R",
+            "num": "126."
+          },
+          {
+            "olc": "H",
+            "num": "127."
+          },
+          {
+            "olc": "Y",
+            "num": "128."
+          },
+          {
+            "olc": "E",
+            "num": "129."
+          },
+          {
+            "olc": "K",
+            "num": "130."
+          },
+          {
+            "olc": "A",
+            "num": "131."
+          }
+        ]
+      }
+    }
+  ],
+  "model_clashes": [],
+  "model_bad_bonds": [],
+  "model_bad_angles": [],
+  "reference_clashes": [],
+  "reference_bad_bonds": [
+    {
+      "a1": "A.61..C",
+      "a2": "A.62..N",
+      "length": 1.757,
+      "exp_length": 1.336,
+      "std": 0.023
+    }
+  ],
+  "reference_bad_angles": [],
+  "usalign_mapping": {
+    "A": "A"
+  },
+  "arguments": {
+    "model": "/tmp/tmpu1tz3hto/model.pdb",
+    "reference": "/tmp/tmpu1tz3hto/reference.pdb",
+    "output": "/tmp/tmpu1tz3hto/scores.json",
+    "model_format": null,
+    "reference_format": null,
+    "model_biounit": null,
+    "reference_biounit": null,
+    "residue_number_alignment": false,
+    "enforce_consistency": true,
+    "dump_structures": false,
+    "dump_suffix": "_compare_structures",
+    "fault_tolerant": false,
+    "chain_mapping": null,
+    "lddt": true,
+    "local_lddt": false,
+    "aa_local_lddt": false,
+    "bb_lddt": false,
+    "bb_local_lddt": false,
+    "ilddt": false,
+    "cad_score": false,
+    "local_cad_score": false,
+    "cad_exec": null,
+    "usalign_exec": null,
+    "oum": false,
+    "qs_score": false,
+    "dockq": false,
+    "dockq_capri_peptide": false,
+    "ics": false,
+    "ics_trimmed": false,
+    "ips": false,
+    "ips_trimmed": false,
+    "rigid_scores": false,
+    "patch_scores": false,
+    "tm_score": true,
+    "lddt_no_stereochecks": false,
+    "n_max_naive": 40320,
+    "dump_aligned_residues": true,
+    "dump_pepnuc_alns": false,
+    "dump_pepnuc_aligned_residues": false,
+    "min_pep_length": 6,
+    "min_nuc_length": 4,
+    "verbosity": 2,
+    "lddt_add_mdl_contacts": false,
+    "lddt_inclusion_radius": 15.0,
+    "chem_group_seqid_thresh": 95.0,
+    "chem_map_seqid_thresh": 70.0,
+    "seqres": null,
+    "trg_seqres_mapping": null
+  },
+  "log": [
+    {
+      "message": "Loading data",
+      "level": "Script"
+    },
+    {
+      "message": "Cleaning up input structures",
+      "level": "Script"
+    },
+    {
+      "message": "Computing chain mapping",
+      "level": "Script"
+    },
+    {
+      "message": "Computing all-atom LDDT",
+      "level": "Script"
+    },
+    {
+      "message": "Performing stereochemistry checks on model and target",
+      "level": "Script"
+    },
+    {
+      "message": "Computing TM-score with built-in USalign",
+      "level": "Script"
+    }
+  ],
+  "status": "SUCCESS",
+  "configuration": {
+    "method_id": "678fa3648daaca3435c47d7e77e242e11e2f2e889288bd336d11029fb5b1d4a9",
+    "configuration_id": "5ec9a651867e5ce710d8f608bc9861029e803e064406ca48923ab4057e1d6f41",
+    "weights_id": "unspecified",
+    "msa_type": "afdb_production",
+    "seed": null,
+    "selection_rule": "model_selected_top_rank",
+    "settings": {
+      "alphafold2_bfd_link": "https://storage.googleapis.com/alphafold-databases/casp14_versions/bfd_metaclust_clu_complete_id30_c90_final_seq.sorted_opt.tar.gz",
+      "alphafold2_bfd_path": "null/bfd/*",
+      "alphafold2_db": null,
+      "alphafold2_full_dbs": false,
+      "alphafold2_max_template_date": "2038-01-19",
+      "alphafold2_mgnify_link": "https://ftp.ebi.ac.uk/pub/databases/metagenomics/peptide_database/2024_04/mgy_clusters.fa.gz",
+      "alphafold2_mgnify_path": "null/mgnify/*",
+      "alphafold2_params_link": "https://storage.googleapis.com/alphafold/alphafold_params_2022-12-06.tar",
+      "alphafold2_params_path": "null/params/alphafold_params_2022-12-06/*",
+      "alphafold2_params_prefix": "alphafold_params_2022-12-06",
+      "alphafold2_pdb70_link": "https://wwwuser.gwdguser.de/~compbiol/data/hhsuite/databases/hhsuite_dbs/pdb70_from_mmcif_220313.tar.gz",
+      "alphafold2_pdb70_path": "null/pdb70/**",
+      "alphafold2_pdb_mmcif_link": "rsync.rcsb.org::ftp_data/structures/divided/mmCIF/",
+      "alphafold2_pdb_mmcif_path": "null/pdb_mmcif/mmcif_files",
+      "alphafold2_pdb_obsolete_link": "https://files.wwpdb.org/pub/pdb/data/status/obsolete.dat",
+      "alphafold2_pdb_obsolete_path": "null/pdb_mmcif/obsolete.dat",
+      "alphafold2_pdb_seqres_link": "https://files.wwpdb.org/pub/pdb/derived_data/pdb_seqres.txt",
+      "alphafold2_pdb_seqres_path": "null/pdb_seqres/*",
+      "alphafold2_small_bfd_link": "https://storage.googleapis.com/alphafold-databases/reduced_dbs/bfd-first_non_consensus_sequences.fasta.gz",
+      "alphafold2_small_bfd_path": "null/small_bfd/*",
+      "alphafold2_uniprot_path": "null/uniprot/*",
+      "alphafold2_uniprot_sprot_link": "https://ftp.ebi.ac.uk/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_sprot.fasta.gz",
+      "alphafold2_uniprot_trembl_link": "https://ftp.ebi.ac.uk/pub/databases/uniprot/current_release/knowledgebase/complete/uniprot_trembl.fasta.gz",
+      "alphafold2_uniref30_link": "https://wwwuser.gwdguser.de/~compbiol/uniclust/2023_02/UniRef30_2023_02_hhsuite.tar.gz",
+      "alphafold2_uniref30_path": "null/uniref30/*",
+      "alphafold2_uniref90_link": "https://ftp.ebi.ac.uk/pub/databases/uniprot/uniref/uniref90/uniref90.fasta.gz",
+      "alphafold2_uniref90_path": "null/uniref90/*",
+      "prediction_source": "AlphaFold DB v6",
+      "random_seed": null,
+      "split_fasta": false,
+      "uniref30_prefix": "UniRef30_2023_02",
+      "use_gpu": false
+    }
+  }
+}
