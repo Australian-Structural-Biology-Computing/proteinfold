@@ -16,9 +16,6 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
-              benchmark-matrix-mock/multiqc/.*\.html$|
-              fabp-benchmark-multiqc-example/benchmark/.*\.json$|
-              fabp-benchmark-multiqc-example/multiqc/.*\.html$|
               fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$
@@ -29,9 +26,6 @@ repos:
               modules/(?!local/).*|
               subworkflows/(?!local/).*|
               tests/fixtures/cpu_outputs/.*|
-              benchmark-matrix-mock/multiqc/.*\.html$|
-              fabp-benchmark-multiqc-example/benchmark/.*\.json$|
-              fabp-benchmark-multiqc-example/multiqc/.*\.html$|
               fabp-benchmark-report/benchmark/.*\.json$|
               .*\.snap$
           )$

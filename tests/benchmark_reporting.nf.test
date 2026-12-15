@@ -10,9 +10,10 @@ nextflow_workflow {
         when {
             params {
                 outdir = "$outputDir"
-                benchmark_methods = [esmfold: [weights_id: 'fixture-v1', msa_type: 'query_only']]
+                benchmark_methods = [openfold3: [weights_id: 'fixture-v1']]
                 use_gpu = false
-                esmfold_num_recycles = 8
+                colabfold_num_recycles = 8
+                random_seed = 0
                 msa_server_url = 'https://unused.example.org/msa'
             }
         }
@@ -23,35 +24,47 @@ nextflow_workflow {
             assert metadata.collect { it.method_id }.unique().size() == 1
             assert metadata.collect { it.configuration_id }.unique().size() == 2
             assert metadata.collect { it.seed }.sort() == [0, 1]
-            assert metadata.every { it.settings.use_gpu == false && it.settings.esmfold_num_recycles == 8 }
+            assert metadata.every { it.settings.use_gpu == false && it.settings.colabfold_num_recycles == 8 }
             assert metadata.every { !it.settings.containsKey('msa_server_url') }
             workflow.out.scores.each { meta, scoreFile ->
                 def result = new groovy.json.JsonSlurper().parse(new File(scoreFile.toString()))
                 assert result.configuration == meta.benchmark
             }
             def lines = new File(workflow.out.summary[0].toString()).readLines()
-            assert lines.size() == 4
+            assert lines.size() == 6
             def columns = lines[0].split(',') as List
             assert columns.containsAll(['configuration_id', 'execution_status', 'evaluation_status', 'reference_coverage', 'settings_json'])
-            def missing = lines.find { it.startsWith('missing,esmfold,') }.split(',')
+            def missing = lines.find { it.startsWith('missing,openfold3,') }.split(',')
             assert missing[columns.indexOf('msa_type')] == 'hmmer'
             assert missing[columns.indexOf('execution_status')] == 'unknown'
             assert missing[columns.indexOf('evaluation_status')] == 'not_evaluated'
             assert missing[columns.indexOf('tm_score')] == ''
-            def paired = lines.findAll { it.startsWith('paired,esmfold,') }
+            def byo = lines.find { it.startsWith('missing-byo,openfold3,') }.split(',')
+            assert byo[columns.indexOf('msa_type')] == 'byo'
+            assert byo[columns.indexOf('execution_status')] == 'unknown'
+            assert byo[columns.indexOf('evaluation_status')] == 'not_evaluated'
+            def defaultMissing = lines.find { it.startsWith('missing-default,openfold3,') }.split(',')
+            def zeroSeed = metadata.find { it.seed == 0 }
+            assert defaultMissing[columns.indexOf('msa_type')] == 'mmseqs'
+            assert defaultMissing[columns.indexOf('method_id')] == zeroSeed.method_id
+            assert defaultMissing[columns.indexOf('configuration_id')] == zeroSeed.configuration_id
+            assert defaultMissing[columns.indexOf('evaluation_status')] == 'not_evaluated'
+            def paired = lines.findAll { it.startsWith('paired,openfold3,') }
             assert paired.collect { it.split(',')[columns.indexOf('seed')] }.sort() == ['0', '1']
             assert paired.every { it.split(',')[columns.indexOf('evaluation_status')] == 'scored' }
             // This fixture has no commas before settings_json, the final CSV field.
             // Decode CSV quoting before parsing the embedded settings object.
             lines.tail().each { line ->
-                def cell = line.split(',', columns.size()).last()
+                def row = line.split(',', columns.size())
+                def cell = row.last()
                 def settings = new groovy.json.JsonSlurper().parseText(cell[1..-2].replace('""', '"'))
                 assert settings.use_gpu == false
-                assert settings.esmfold_num_recycles == 8
+                assert settings.colabfold_num_recycles == 8
+                assert settings.msa_tool == (row[0] == 'missing-byo' ? 'byo' : 'colabfold_search')
                 assert !settings.containsKey('msa_server_url')
             }
             metadata.each { meta ->
-                assert new File("$outputDir/benchmark/esmfold/${meta.configuration_id}/paired.json").exists()
+                assert new File("$outputDir/benchmark/openfold3/${meta.configuration_id}/paired.json").exists()
             }
             // nf-core requires pipeline tests to snapshot the collected tool versions.
             assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()

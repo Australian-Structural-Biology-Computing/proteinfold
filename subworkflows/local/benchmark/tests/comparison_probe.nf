@@ -10,9 +10,9 @@ workflow BENCHMARK_COMPARISON_PROBE {
     malformed = file("${projectDir}/tests/fixtures/benchmark/malformed.cif", checkIfExists: true)
 
     predictions = channel.of(
-        tuple([id: 'identical', model: 'fixture'], identical),
-        tuple([id: 'deformed', model: 'fixture'], deformed),
-        tuple([id: 'malformed', model: 'fixture'], malformed)
+        tuple([id: 'identical', model: 'openfold3'], identical),
+        tuple([id: 'deformed', model: 'openfold3'], deformed),
+        tuple([id: 'malformed', model: 'openfold3'], malformed)
     )
     references = channel.of(
         tuple('identical', reference),
@@ -20,7 +20,7 @@ workflow BENCHMARK_COMPARISON_PROBE {
         tuple('malformed', reference)
     )
 
-    BENCHMARK(predictions, references, null, ['fixture'], false)
+    BENCHMARK(predictions, references, ['openfold3'], false)
 
     emit:
     scores = BENCHMARK.out.scores

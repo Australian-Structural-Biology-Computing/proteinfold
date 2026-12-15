@@ -40,12 +40,12 @@ Benchmark labels can also be supplied per public mode in a Nextflow config:
 
 ```groovy
 params.benchmark_methods = [
-    colabfold: [weights_id: 'my-af2-weight-release', msa_type: 'hmmer'],
-    esmfold: [weights_id: 'esmfold-v1', msa_type: 'query_only']
+    alphafold2: [weights_id: 'my-af2-weight-release', msa_type: 'hmmer'],
+    esmfold2: [weights_id: 'my-esmfold2-weight-release']
 ]
 ```
 
-These are provenance labels, not controls for generating an MSA or choosing weights. Supply the actual inputs/settings through the existing mode options. A sample's `msa_type` overrides the mode label. Without an explicit label, benchmarking uses the prediction's existing MSA-source metadata; modes without it remain `unspecified` (ESMFold defaults to `query_only`). Unspecified weights remain `unspecified`, and a reporting label does not verify weight-file contents. Method IDs hash mode, weight label, and MSA label. Configuration IDs additionally hash the mode's [explicit configuration dependencies](output.md#configuration-identity) and the requested seed. Running each seed separately produces separate configuration IDs; this feature does not launch a seed sweep. Seed application still depends on backend support. Settings supplied only through arbitrary process command overrides are not automatically captured: record these in the run configuration and use distinct labels when necessary. See [benchmark outputs](output.md#benchmarking) for masking and failure semantics.
+These labels do not change inference or invalidate cached predictions. A sample’s `msa_type` overrides the mode label. Without a label, the report uses the observed MSA source, or the expected source if a prediction is missing. See [benchmark outputs](output.md#benchmarking) for configuration IDs, scores, and failure statuses.
 
 For ColabFold, add an `msa` column containing one A3M file per sample. Samples with an `msa` entry bypass both local MMseqs2 search and the MSA server; samples without one retain the selected default MSA path.
 

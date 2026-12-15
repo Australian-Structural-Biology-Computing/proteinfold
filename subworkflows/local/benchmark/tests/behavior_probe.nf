@@ -10,37 +10,37 @@ workflow BENCHMARK_BEHAVIOR_PROBE {
 
     if (scenario == 'duplicates') {
         predictions = channel.of(
-            tuple([id: 'dup_sample', model: 'esmfold'], reference),
-            tuple([id: 'dup_sample', model: 'esmfold'], reference)
+            tuple([id: 'dup_sample', model: 'esmfold2'], reference),
+            tuple([id: 'dup_sample', model: 'esmfold2'], reference)
         )
         references = channel.of(tuple('dup_sample', reference))
-        models = ['esmfold']
+        models = ['esmfold2']
     } else if (scenario == 'missing') {
         predictions = channel.empty()
         references = channel.of(tuple('referenced_sample', reference))
-        models = ['esmfold', 'boltz']
+        models = ['esmfold2', 'boltz2']
     } else if (scenario == 'strict') {
         predictions = channel.empty()
         references = channel.of(tuple('referenced_sample', reference))
-        models = ['esmfold']
+        models = ['esmfold2']
         strict = 'true' // Also exercise CLI-style Boolean coercion.
     } else if (scenario == 'multi_mode') {
         predictions = channel.of(
-            tuple([id: 'multi_sample', model: 'esmfold'], reference),
-            tuple([id: 'multi_sample', model: 'boltz'], reference)
+            tuple([id: 'multi_sample', model: 'esmfold2'], reference),
+            tuple([id: 'multi_sample', model: 'boltz2'], reference)
         )
         references = channel.of(tuple('multi_sample', reference))
-        models = ['esmfold', 'boltz']
+        models = ['esmfold2', 'boltz2']
     } else if (scenario == 'no_references') {
-        predictions = channel.of(tuple([id: 'plain_sample', model: 'esmfold'], reference))
+        predictions = channel.of(tuple([id: 'plain_sample', model: 'esmfold2'], reference))
         references = channel.empty()
-        models = ['esmfold']
+        models = ['esmfold2']
         strict = true
     } else {
         error("Unknown benchmark test case: ${scenario}")
     }
 
-    BENCHMARK(predictions, references, null, models, strict)
+    BENCHMARK(predictions, references, models, strict)
 
     emit:
     scores         = BENCHMARK.out.scores

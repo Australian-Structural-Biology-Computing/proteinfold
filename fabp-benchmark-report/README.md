@@ -1,6 +1,6 @@
 # FABP7 benchmark report
 
-This report compares the AlphaFold DB v6 prediction for human FABP7 (O15540) with chain A of the matching experimental structure, PDB 1FDQ.
+This report compares the AlphaFold DB v6 prediction for human FABP7 (O15540) with chain A of the matching experimental structure, PDB 1FDQ. The saved outputs predate the current MSA provenance fields, so their settings and configuration ID will differ from a newly generated report.
 
 ## Result
 

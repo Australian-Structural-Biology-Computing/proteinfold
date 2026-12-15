@@ -46,10 +46,11 @@ workflow NFCORE_PROTEINFOLD {
     main:
     ch_references = samplesheet
         .filter { meta, fasta -> meta.reference }
-        .map { meta, fasta -> [meta.id, meta.reference, [msa_type: meta.msa_type]] }
+        .map { meta, fasta -> [meta.id, meta.reference, [msa_type: meta.msa_type, msa_short: meta.msa ? 'byo' : null]] }
     ch_samplesheet = samplesheet.map { meta, fasta ->
         def prediction_meta = meta.clone()
         prediction_meta.remove('reference')
+        prediction_meta.remove('msa_type')
         [prediction_meta, fasta]
     }
     ch_multiqc           = channel.empty()
@@ -314,8 +315,7 @@ workflow NFCORE_PROTEINFOLD {
     BENCHMARK(
         PROTEINFOLD.out.top_ranked_pdb,
         ch_references,
-        null,
-        requested_modes.collect { it.trim() },
+        requested_modes,
         params.benchmark_strict
     )
 

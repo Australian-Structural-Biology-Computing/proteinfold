@@ -44,7 +44,7 @@ nextflow_workflow {
             def header = summary[0].split(',') as List
             assert summary.size() == 4
             scores.each { id, result ->
-                def row = summary.find { it.startsWith("${id},fixture,") }.split(',')
+                def row = summary.find { it.startsWith("${id},openfold3,") }.split(',')
                 assert row[header.indexOf('evaluation_status')] == result.evaluation_status
                 if (result.evaluation_status == 'scored') {
                     assert row[header.indexOf('lddt')].toBigDecimal() == result.lddt

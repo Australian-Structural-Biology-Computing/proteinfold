@@ -4,12 +4,16 @@
 
 include { BENCHMARK_STRUCTURE } from '../../../modules/local/benchmark_structure'
 
+def publishBenchmarkReport(report) {
+    def outdir = file("${params.outdir}/benchmark").createDirIfNotExists()
+    report.copyTo(outdir.resolve(report.name))
+}
+
 workflow BENCHMARK {
 
     take:
     ch_predictions           // channel: [val(meta), path(structure)] of the top-ranked predicted models
-    ch_references            // channel: [val(id), path(reference)] of the reference structures
-    colabfold2_public_mode   // val: the selected ColabFold2 backend mode, or null
+    ch_references            // channel: [val(id), path(reference), val(reporting_meta)?] of the reference structures
     benchmark_models         // val: normalized method names expected to emit predictions
     benchmark_strict         // val: abort the run when a referenced sample/method produces no benchmark
 
@@ -20,27 +24,20 @@ workflow BENCHMARK {
         ? benchmark_strict
         : Boolean.parseBoolean(benchmark_strict?.toString() ?: 'false')
 
-    ch_reference_paths = ch_references.map { row -> tuple(row[0], row[1]) }
-    ch_reference_metadata = ch_references.map { row -> tuple(row[0], row.size() > 2 ? row[2] : [:]) }
+    ch_reference_records = ch_references.map { row -> tuple(row[0], row[1], row.size() > 2 ? row[2] : [:]) }
+    ch_reference_metadata = ch_reference_records.map { id, _reference, sample_meta -> tuple(id, sample_meta) }
 
-    ch_normalized_predictions = ch_predictions.map { meta, structure ->
-        def benchmark_meta = meta.clone()
-        if (benchmark_meta.model == 'colabfold2') benchmark_meta.model = colabfold2_public_mode
-        benchmark_meta.benchmark = BenchmarkMetadata.describe(benchmark_meta, params)
-        [benchmark_meta, structure]
-    }
-
-    // Keep only predictions for samples that declare a reference: combine pairs each reference
-    // with every prediction of that sample and drops unreferenced samples, so they never reach
-    // benchmarking and cannot trip its cardinality checks.
-    ch_referenced_predictions = ch_normalized_predictions
+    ch_referenced_predictions = ch_predictions
         .map { meta, structure -> tuple(meta.id, meta, structure) }
-        .combine(ch_reference_paths, by: 0)
-        .map { _id, meta, structure, reference -> tuple(meta, structure, reference) }
+        .combine(ch_reference_records, by: 0)
+        .map { _id, meta, structure, reference, sample_meta ->
+            def benchmark_meta = meta.clone()
+            if (sample_meta.msa_type) benchmark_meta.msa_type = sample_meta.msa_type
+            benchmark_meta.benchmark = BenchmarkMetadata.describe(benchmark_meta, params)
+            tuple(benchmark_meta, structure, reference)
+        }
 
-    // Aggregate by (sample, mode, configuration) so repeated emissions collapse into a single
-    // list and are detected here, rather than each launching its own BENCHMARK_STRUCTURE task and
-    // silently colliding on the same published benchmark/<mode>/<configuration>/<id>.json path.
+    // Reject duplicate predictions before they can overwrite the same report.
     ch_grouped_predictions = ch_referenced_predictions
         .map { meta, structure, reference -> tuple([meta.id, meta.model, meta.benchmark.configuration_id], meta, [structure], [reference]) }
         .groupTuple()
@@ -58,17 +55,15 @@ workflow BENCHMARK {
 
     BENCHMARK_STRUCTURE(ch_grouped_predictions)
 
-    // Collate the per-sample JSON outputs into a deterministic, user-facing table so benchmark
-    // scores can be compared across modes without parsing each OpenStructure result separately.
     ch_completed_rows = BENCHMARK_STRUCTURE.out.scores
         .map { meta, score ->
             def result = new groovy.json.JsonSlurper().parse(score.toFile())
             [sample: meta.id, mode: meta.model, run_id: workflow.sessionId.toString()] + meta.benchmark + result
         }
 
-    ch_expected_benchmark_pairs = ch_reference_paths
+    ch_expected_benchmark_pairs = ch_reference_records
         .combine(channel.fromList(benchmark_models.unique()))
-        .map { id, _reference, model ->
+        .map { id, _reference, _sample_meta, model ->
             tuple([id, model], id, model)
         }
         .unique()
@@ -114,7 +109,8 @@ workflow BENCHMARK {
                 columns.collect { column -> BenchmarkMetadata.csvCell(column == 'settings_json' ? groovy.json.JsonOutput.toJson(row.settings) : row[column]) }.join(',')
             }).join('\n') + '\n'
         }
-        .collectFile(storeDir: "${params.outdir}/benchmark", name: 'benchmark_summary.csv', newLine: false)
+        .collectFile(name: 'benchmark_summary.csv', newLine: false)
+        .map { report -> publishBenchmarkReport(report) }
 
     if (!strict_benchmark) {
         ch_missing_benchmark_pairs.subscribe { id, model ->
@@ -122,19 +118,13 @@ workflow BENCHMARK {
         }
     }
 
-    // Persist the benchmark matrix gaps as durable output next to the published scores rather than
-    // console warnings only, so an incomplete run can be detected from the results directory after
-    // the fact. Nothing is written when every referenced prediction is present.
     ch_missing_report = ch_missing_benchmark_pairs
         .map { id, model -> "${id}\t${model}" }
         .collect()
         .filter { rows -> rows }
         .map { rows -> ([ 'sample\tmethod' ] + rows).join('\n') + '\n' }
-        .collectFile(
-            storeDir: "${params.outdir}/benchmark",
-            name: 'benchmark_missing.tsv',
-            newLine: false
-        )
+        .collectFile(name: 'benchmark_missing.tsv', newLine: false)
+        .map { report -> publishBenchmarkReport(report) }
 
     if (strict_benchmark) {
         // collect() releases a single emission once all missing pairs are known, so the run aborts

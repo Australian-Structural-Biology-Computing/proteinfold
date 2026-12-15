@@ -18,8 +18,6 @@ The directories listed below will be created in the output directory after the p
 
 Exact subdirectories depend on the selected mode. A run will typically contain top-level directories such as `top_ranked_structures/`, `metrics/`, `multiqc/`, `reports/`, and `pipeline_info/`.
 
-### Prediction outputs (all modes)
-
 ### Benchmarking
 
 Samples with a `reference` samplesheet entry are evaluated against the model's own selected top-ranked structure. Other ranks and samples without references are not scored. Evaluation currently supports exactly one protein chain in each structure and no nucleic-acid chains. Complexes can finish inference, but their evaluation is reported as `unsupported`; no chain is selected automatically.
@@ -32,7 +30,7 @@ Samples with a `reference` samplesheet entry are evaluated against the model's o
 | `benchmark/<MODE>/<CONFIGURATION ID>/<SEQUENCE NAME>.json` | Detailed evaluation result for each prediction received, including unsupported or failed comparisons. Contains configuration settings, residue masks, alignments, and scorer metadata when available. |
 | `benchmark/benchmark_missing.tsv`                          | `sample` and `method` columns listing expected pairs that produced no top-ranked prediction. Written only when predictions are missing.                                                               |
 
-There is no per-prediction JSON for a missing prediction. The CSV is omitted when there are no referenced samples to report, although an empty `benchmark/` directory may still be created. Use a separate output directory for each run; reports from previous runs are not automatically removed.
+There is no per-prediction JSON for a missing prediction. Runs without referenced samples do not create a `benchmark/` directory. Use a separate output directory for each run; reports from previous runs are not automatically removed.
 
 #### CSV columns
 
@@ -55,28 +53,25 @@ There is no per-prediction JSON for a missing prediction. The CSV is omitted whe
 | `ost_version`                                             | OpenStructure version when an alignment/comparison result is available.                                                                             |
 | `settings_json`                                           | Recorded configuration settings as a JSON object inside a quoted CSV cell. Read with a CSV parser, not by splitting on commas.                      |
 
-Missing values are empty CSV cells; numeric zero and seed zero are preserved. JSON uses `null` for unavailable scores. The CSV contains raw observations for downstream paired analysis, without aggregate statistics, GPU-time measurements, or accuracy-per-cost calculations. See [benchmark input labels](usage.md#full-samplesheet) for configuring weights and MSA labels. Unspecified labels remain `unspecified`, except ESMFold's default MSA label of `query_only`; weights labels are not weight-file checksums.
+Unavailable values are empty in CSV and `null` in JSON; zero is preserved. See [usage](usage.md#full-samplesheet) for setting reporting labels.
 
 #### Configuration identity
 
-Configuration settings are selected from explicit dependencies for each public mode. They include the requested seed, `use_gpu`, `split_fasta`, and the following mode-specific settings:
+All public modes, including `alphafold2`, `alphafold3`, and `boltz2`, use ColabFold2. Configuration settings include the requested seed, `use_gpu`, `split_fasta`, the ColabFold2 weight root and precision, kernel backend, and recycle count. When no explicit weight root is set, `colabfold_db` can also affect weight discovery. `esmfold2` additionally records `esmfold2_model`.
 
-| Mode                    | Recorded dependencies                                                                                                                                                                                                                |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `alphafold2`            | Model and database presets, template cutoff, UniRef30 prefix, parameter prefix, database paths and download sources.                                                                                                                 |
-| `alphafold3`            | Weight path, database root, database paths and download sources.                                                                                                                                                                     |
-| `esmfold`               | Recycle count, weight paths and all three weight download sources, including the `esm2_*` companions.                                                                                                                                |
-| `boltz`                 | Model, potentials and kernel controls; Boltz and Boltz2 resource paths and download sources; shared ColabFold MSA settings.                                                                                                          |
-| `colabfold`             | Recycles, relaxation and template controls, AlphaFold2 weight resources, and shared MSA settings.                                                                                                                                    |
-| All ColabFold2 backends | Weight root and precision, kernel backend, ColabFold recycle count and shared MSA settings. This includes the bare public tokens such as `openfold3`, `chai1`, and `rosettafold3`. `esmfold2` additionally records `esmfold2_model`. |
+The `settings_json.msa_tool` field identifies the resolved MSA source for each sample, which is separate from the user-supplied `msa_type` reporting label. The source determines which MSA settings enter the configuration ID:
 
-Shared MSA settings apply only to ColabFold, Boltz and ColabFold2 backends. Server mode records `msa_server_url`; local mode records ColabFold database sources, paths, indexing and load mode. Local ColabFold additionally records `msa_batch_size`. Local ColabFold and Boltz record cache enablement and, when enabled, explicit cache directories and IDs, including the legacy `boltz_msa_cache_*` aliases and the active `PROTEINFOLD_MSA_CACHE_DIR` environment fallback. ColabFold2 does not read cached MSAs, so cache settings do not enter its identity.
+| `msa_tool`         | Recorded dependencies                                                                                         |
+| ------------------ | ------------------------------------------------------------------------------------------------------------- |
+| `colabfold_search` | Database paths and download sources, indexing, load mode, batch size, and MSA cache enablement and settings.  |
+| `alphafold2_msa`   | Database paths and download sources, database preset, template cutoff, parameter prefix, and UniRef30 prefix. |
+| `alphafold3_msa`   | Database paths and download sources.                                                                          |
+| `msa_server`       | `msa_server_url`.                                                                                             |
+| `byo`              | The sample supplied an MSA, so no search settings are recorded.                                               |
 
-Settings for unrelated modes, reporting options, and the output directory are excluded. The mode-specific database roots already incorporate the global `--db` fallback; AlphaFold2's database preset already incorporates `--full_dbs`. Map key order does not affect the hash; false and zero values are preserved. Internal per-prediction `benchmark_settings` overrides remain part of the identity.
+Missing rows record the expected MSA source without claiming the search ran. For cached local ColabFold searches, the report records configured cache IDs and the explicit cache directory or `PROTEINFOLD_MSA_CACHE_DIR` fallback, not the implicit cache under the output directory.
 
-These settings describe the declared configuration, not a complete record of executed commands. Resource paths and download URLs are retained together, even when only one source is used, and sample-specific inputs can bypass configured MSA generation. File contents, backend defaults, container overrides and arbitrary process arguments are not fingerprinted. Use explicit provenance labels and retain the run configuration for these differences.
-
-The explicit dependency mapping replaces the earlier parameter-prefix filter. Configuration IDs can therefore change for the same command across this update; method IDs retain their existing definition. Compare `settings_json` when combining reports from different pipeline revisions.
+Configuration IDs describe declared settings, not file contents, backend defaults, or arbitrary process overrides. Compare `settings_json` when combining reports from different revisions.
 
 #### Statuses and missing predictions
 
@@ -107,7 +102,7 @@ These fields are present only when their evaluation step completes. Residue iden
 
 lDDT uses OpenStructure's default stereochemical checks. TM-score uses its built-in US-align implementation on the retained structures, so its normalization does not use the original full-length target. US-align performs its own structural alignment within the retained residue set. A partial prediction can therefore score highly on its covered region: interpret both scores alongside coverage. See the [OpenStructure action documentation](https://openstructure.org/docs/2.12/actions/) for metric and alignment options.
 
-### ColabFold2
+### Prediction outputs (all modes)
 
 The output directory stays flat: every result file carries a short mode tag
 (`<MODE>`) and a short MSA-source tag (`<MSA>`) in its name instead of living
@@ -301,8 +296,7 @@ Results generated by MultiQC collate QC metrics from the selected structure-pred
 
 - `pipeline_info/`
   - Reports generated by Nextflow: `execution_report.html`, `execution_timeline.html`, `execution_trace.txt` and `pipeline_dag.dot`/`pipeline_dag.svg`.
-  - Software versions collected by the pipeline: `nf_core_proteinfold_software_mqc_versions.yml`.
-  - Email report files: `pipeline_report.html` and `pipeline_report.txt`, when `--email` or `--email_on_fail` is used.
+  - Reports generated by the pipeline: `pipeline_report.html`, `pipeline_report.txt` and `software_versions.yml`. The `pipeline_report*` files will only be present if the `--email` / `--email_on_fail` parameter's are used when running the pipeline.
   - Reformatted samplesheet files used as input to the pipeline: `samplesheet.valid.csv`.
   - Parameters used by the pipeline run: `params.json`.
 

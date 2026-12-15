@@ -4,43 +4,30 @@ nextflow_function {
     tag "benchmark"
     tag "ci_img_misc"
 
-    test("records shared controls, Boltz resources and local MSA dependencies") {
+    test("records shared controls and MSA dependencies") {
         function "benchmarkIdentityPairs"
         when {
             function {
                 """
                 input[0] = [
-                    [mode: 'esmfold', base: [use_gpu: false], change: [use_gpu: true]],
-                    [mode: 'alphafold2', base: [use_gpu: false], change: [use_gpu: true]],
-                    [mode: 'alphafold2', change: [uniref30_prefix: 'UniRef30_2025_01']],
-                    [mode: 'alphafold2', change: [alphafold2_full_dbs: true]],
-                    [mode: 'alphafold3', change: [alphafold3_params_path: '/weights/af3']],
-                    [mode: 'esmfold', change: [esmfold_num_recycles: 8]],
-                    [mode: 'esmfold', change: [esm2_t36_3B_UR50D: 'https://example.org/weights.pt']],
-                    [mode: 'esmfold', change: [esm2_t36_3B_UR50D_contact_regression: 'https://example.org/contact.pt']],
-                    [mode: 'boltz', change: [boltz2_conf_path: '/weights/new.ckpt']],
-                    [mode: 'boltz', change: [boltz2_aff_path: '/weights/aff.ckpt']],
-                    [mode: 'boltz', change: [boltz2_mols_path: '/weights/mols']],
-                    [mode: 'boltz', change: [boltz2_conf_link: 'https://example.org/new.ckpt']],
-                    [mode: 'boltz', change: [colabfold_uniref30_path: '/db/uniref30']],
-                    [mode: 'boltz', change: [colabfold_envdb_path: '/db/envdb']],
-                    [mode: 'boltz', change: [colabfold_db_link: 'https://example.org/db']],
-                    [mode: 'boltz', change: [colabfold_db_load_mode: 2]],
-                    [mode: 'boltz', change: [use_msa_server: true]],
-                    [mode: 'boltz', base: [use_msa_server: true], change: [msa_server_url: 'https://example.org/msa']],
-                    [mode: 'colabfold', change: [msa_batch_size: 1]],
-                    [mode: 'colabfold', change: [boltz_msa_cache_id: 'new-db']],
-                    [mode: 'colabfold', change: [boltz_msa_cache_tool_id: 'new-tool']],
-                    [mode: 'boltz', base: [use_msa_cache: true], change: [use_msa_cache: false]],
-                    [mode: 'esmfold', base: [random_seed: 0], change: [random_seed: 1]],
-                    [mode: 'esmfold', base: [split_fasta: false], change: [split_fasta: true]]
+                    [mode: 'openfold3', base: [msa_tool: 'alphafold2_msa'], change: [uniref30_prefix: 'UniRef30_2025_01']],
+                    [mode: 'openfold3', base: [msa_tool: 'alphafold2_msa'], change: [alphafold2_full_dbs: true]],
+                    [mode: 'alphafold2', base: [msa_tool: 'alphafold3_msa'], change: [alphafold3_mgnify_path: '/db/new']],
+                    [mode: 'boltz2', change: [colabfold_envdb_path: '/db/envdb']],
+                    [mode: 'boltz2', change: [colabfold_db_link: 'https://example.org/db']],
+                    [mode: 'boltz2', change: [colabfold_db_load_mode: 2]],
+                    [mode: 'boltz2', base: [use_msa_server: true], change: [msa_server_url: 'https://example.org/msa']],
+                    [mode: 'alphafold2', change: [msa_batch_size: 1]],
+                    [mode: 'boltz2', base: [use_msa_cache: true], change: [use_msa_cache: false]],
+                    [mode: 'esmfold2', base: [random_seed: 0], change: [random_seed: 1]],
+                    [mode: 'esmfold2', base: [split_fasta: false], change: [split_fasta: true]]
                 ]
                 """
             }
         }
         then {
             assert function.success
-            assert function.result.size() == 24
+            assert function.result.size() == 11
             function.result.each { pair ->
                 assert pair.before.method_id == pair.after.method_id: pair.name
                 assert pair.before.configuration_id != pair.after.configuration_id: pair.name
@@ -54,7 +41,7 @@ nextflow_function {
         when {
             function {
                 """
-                def modes = ['colabfold2-alphafold3', 'colabfold2-boltz2', 'openfold3',
+                def modes = ['alphafold2', 'alphafold3', 'boltz2', 'openfold3',
                     'openbind0', 'protenix2', 'chai1', 'intellifold2', 'opendde', 'rosettafold3', 'esmfold2']
                 def changes = [[colabfold2_params_path: '/weights/new'],
                     [colabfold2_weights_precision: 'int8'], [colabfold2_kernel_backend: 'triton'],
@@ -68,7 +55,7 @@ nextflow_function {
         }
         then {
             assert function.success
-            assert function.result.size() == 61
+            assert function.result.size() == 67
             function.result.each { pair ->
                 assert pair.before.method_id == pair.after.method_id: pair.name
                 assert pair.before.configuration_id != pair.after.configuration_id: pair.name
@@ -82,36 +69,68 @@ nextflow_function {
             function {
                 """
                 input[0] = [
-                    [mode: 'esmfold', change: [use_msa_server: true, msa_server_url: 'https://example.org/msa',
-                        msa_cache_id: 'new', colabfold_num_recycles: 8, boltz_model: 'boltz2']],
-                    [mode: 'alphafold2', change: [use_msa_server: true, colabfold_db: '/db/other']],
-                    [mode: 'alphafold3', change: [msa_cache_tool_id: 'new', colabfold2_weights_precision: 'int8']],
-                    [mode: 'boltz', change: [colabfold_use_amber: false, colabfold_num_recycles: 8,
-                        colabfold_alphafold2_params_path: '/weights/af2', esmfold2_model: 'lm300m']],
-                    [mode: 'openfold3', change: [colabfold_use_amber: false, colabfold_use_templates: true,
-                        colabfold_alphafold2_params_path: '/weights/af2', esmfold2_model: 'lm300m']],
-                    [mode: 'esmfold', change: [esmfold_unrecognised_option: 'does-not-exist']],
-                    [mode: 'esmfold', change: [outdir: '/new/output', mode: 'esmfold,boltz',
+                    [mode: 'alphafold2', base: [colabfold2_params_path: '/weights', msa_tool: 'alphafold3_msa'],
+                        change: [colabfold_db: '/unused', alphafold2_max_template_date: '2020-01-01']],
+                    [mode: 'alphafold3', base: [msa_tool: 'alphafold2_msa'],
+                        change: [msa_cache_tool_id: 'unused', alphafold3_mgnify_path: '/unused']],
+                    [mode: 'openfold3', change: [esmfold2_model: 'lm300m']],
+                    [mode: 'esmfold2', change: [outdir: '/new/output', mode: 'esmfold2,boltz2',
                         skip_multiqc: true, benchmark_strict: false, save_intermediates: true]],
-                    [mode: 'boltz', base: [use_msa_server: true], change: [colabfold_envdb_path: '/db/new',
+                    [mode: 'boltz2', base: [use_msa_server: true], change: [colabfold_envdb_path: '/db/new',
                         colabfold_uniref30_path: '/db/new', msa_cache_id: 'new', use_msa_cache: false]],
-                    [mode: 'colabfold', base: [use_msa_server: true], change: [msa_batch_size: 10,
+                    [mode: 'alphafold2', base: [use_msa_server: true], change: [msa_batch_size: 10,
                         colabfold_db_load_mode: 2, colabfold_create_index: true]],
                     [mode: 'chai1', base: [use_msa_server: true], change: [colabfold_db_link: 'https://example.org/db']],
-                    [mode: 'boltz', base: [use_msa_server: false], change: [msa_server_url: 'https://example.org/unused']],
-                    [mode: 'colabfold', base: [use_msa_cache: false], change: [msa_cache_id: 'new',
-                        boltz_msa_cache_id: 'new', msa_cache_dir: '/cache/new']],
-                    [mode: 'openfold3', change: [msa_cache_id: 'new', use_msa_cache: false]]
+                    [mode: 'boltz2', base: [use_msa_server: false], change: [msa_server_url: 'https://example.org/unused']],
+                    [mode: 'openfold3', base: [use_msa_cache: false], change: [msa_cache_id: 'unused', msa_cache_dir: '/cache/new']],
+                    [mode: 'boltz2', base: [use_msa_server: true], change: [msa_tool: 'alphafold3_msa']],
+                    [mode: 'openfold3', meta: [msa_short: 'byo'], change: [msa_tool: 'alphafold3_msa',
+                        use_msa_server: true, msa_server_url: 'https://unused.example.org/msa']]
                 ]
                 """
             }
         }
         then {
             assert function.success
-            assert function.result.size() == 13
+            assert function.result.size() == 11
             function.result.each { pair ->
                 assert pair.before == pair.after: pair.name
             }
+        }
+    }
+
+    test("identifies the resolved MSA source and relevant configuration") {
+        function "benchmarkMsaSources"
+        when {
+            function {
+                """
+                input[0] = [msa_tool: 'alphafold3_msa', use_msa_server: true, msa_server_url: 'https://example.org/msa',
+                    benchmark_methods: [openfold3: [msa_type: 'fixture-label']],
+                    colabfold2_params_path: '/weights', colabfold_db: '/db/colabfold', msa_batch_size: 2,
+                    use_msa_cache: true, msa_cache_id: 'cache-v1',
+                    alphafold2_bfd_path: '/db/af2', alphafold3_small_bfd_path: '/db/af3']
+                """
+            }
+        }
+        then {
+            assert function.success
+            def reports = function.result
+            assert reports.values().collect { it.configuration_id }.unique().size() == 5
+            assert reports.values().collect { it.method_id }.unique().size() == 1
+            assert reports.mmseqs.settings.msa_tool == 'colabfold_search'
+            assert reports.mmseqs.settings.colabfold_db == '/db/colabfold'
+            assert reports.mmseqs.settings.msa_batch_size == 2
+            assert reports.mmseqs.settings.msa_cache_id == 'cache-v1'
+            assert !reports.mmseqs.settings.containsKey('alphafold3_small_bfd_path')
+            assert reports.af2msa.settings.msa_tool == 'alphafold2_msa'
+            assert reports.af2msa.settings.alphafold2_bfd_path == '/db/af2'
+            assert reports.af3msa.settings.msa_tool == 'alphafold3_msa'
+            assert reports.af3msa.settings.alphafold3_small_bfd_path == '/db/af3'
+            assert !reports.af3msa.settings.containsKey('colabfold_db')
+            assert reports.server.settings.msa_tool == 'msa_server'
+            assert reports.server.settings.msa_server_url == 'https://example.org/msa'
+            assert reports.byo.settings.msa_tool == 'byo'
+            assert !reports.byo.settings.containsKey('msa_server_url')
         }
     }
 

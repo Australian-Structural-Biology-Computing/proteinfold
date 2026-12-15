@@ -16,7 +16,7 @@ nextflow_workflow {
         then {
             def stdout = workflow.stdout.join('\n')
             assert workflow.failed
-            assert stdout.contains('Benchmarking requires one predicted structure per sample and method: dup_sample, esmfold')
+            assert stdout.contains('Benchmarking requires one predicted structure per sample and method: dup_sample, esmfold2')
         }
     }
 
@@ -35,12 +35,12 @@ nextflow_workflow {
             def missingRows = new File(reports[0].toString()).text.trim().readLines()
             assert missingRows[0] == 'sample\tmethod'
             assert missingRows.tail().sort() == [
-                'referenced_sample\tboltz',
-                'referenced_sample\tesmfold',
+                'referenced_sample\tboltz2',
+                'referenced_sample\tesmfold2',
             ]
             assert missing == [
-                ['referenced_sample', 'boltz'],
-                ['referenced_sample', 'esmfold'],
+                ['referenced_sample', 'boltz2'],
+                ['referenced_sample', 'esmfold2'],
             ]
         }
     }
@@ -57,7 +57,7 @@ nextflow_workflow {
             assert workflow.failed
             assert stdout.contains('Strict benchmarking enabled: no top-ranked structure for the following referenced sample and method pairs:')
             assert stdout.contains('referenced_sample')
-            assert stdout.contains('esmfold')
+            assert stdout.contains('esmfold2')
             assert stdout.contains('Set --benchmark_strict false to treat missing benchmarks as warnings.')
         }
     }
@@ -71,7 +71,7 @@ nextflow_workflow {
         }
         then {
             assert workflow.success
-            assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz', 'esmfold']
+            assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz2', 'esmfold2']
             assert workflow.out.missing.size() == 0
             assert workflow.out.missing_report.size() == 0
         }
@@ -89,6 +89,7 @@ nextflow_workflow {
             assert workflow.out.scores.size() == 0
             assert workflow.out.missing.size() == 0
             assert workflow.out.missing_report.size() == 0
+            assert !new File("${outputDir}/out/benchmark").exists()
         }
     }
 }

@@ -20,9 +20,6 @@ input:
       description: |
         Structure of: [val(id), path(reference), optional val(sample_metadata)]
         Reference structure for each sample that declares one in the samplesheet.
-  - colabfold2_public_mode:
-      type: string
-      description: Selected ColabFold2 backend mode (e.g. colabfold2-alphafold3), or null when ColabFold2 is not used
   - benchmark_models:
       type: list
       description: Normalized prediction method names expected to emit a top-ranked structure
