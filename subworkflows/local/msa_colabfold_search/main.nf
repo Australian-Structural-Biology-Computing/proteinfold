@@ -59,7 +59,9 @@ workflow MSA_COLABFOLD_SEARCH {
     // colon-delimited FASTA holding exactly one record whose header is the
     // sample id, so a batch is a plain concatenation and colabfold_search
     // names every result after its record header.
-    MMSEQS_COLABFOLDSEARCH_BATCH(batchInputs(ch_search_input, batch_size), ch_colabfold_db, ch_uniref30)
+    MMSEQS_COLABFOLDSEARCH_BATCH(batchInputs(ch_search_input.map { meta, csv ->
+        tuple('search', meta, csv)
+    }, batch_size), ch_colabfold_db, ch_uniref30)
     ch_generated_json = MMSEQS_COLABFOLDSEARCH_BATCH.out.json
         .flatMap { batch_meta, files ->
             def batch_files = files instanceof List ? files : [files]

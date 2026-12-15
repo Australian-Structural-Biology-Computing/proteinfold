@@ -54,7 +54,9 @@ def splitBatchOutputs(out) {
 // invocation), sorted by id inside each group, and collated into batches of
 // --inference_batch_size (-1 = one batch of everything).
 def batchInferenceInputs(ch, inference_batch) {
-    batchInputs(ch, inference_batch) { row -> "${row[2]}|${row[3]}|${row[4]}" }
+    batchInputs(ch.map { meta, input, model_type, use_esm, dir, cache ->
+        tuple("${model_type}|${use_esm}|${dir}", meta, input, model_type, use_esm, dir, cache)
+    }, inference_batch)
         .map { metas, inputs, model_types, use_esms, dirs, caches ->
             // The per-sample MSA-server pickles stage flat into one
             // directory: they are named after the sanitised job name, so a

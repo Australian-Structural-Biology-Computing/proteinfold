@@ -274,26 +274,29 @@ def batchTag(batch_metas) {
 }
 
 //
-// Group a per-sample channel into batch tuples shared by every batched
-// process. Rows are [meta, value...] tuples; the optional `key` closure
-// receives a row and returns the grouping key (samples with different keys
-// never share a batch -- e.g. inference groups by model type and weights
-// directory). Rows are sorted by meta.id inside each batch so tasks are
+// Group a pre-keyed per-sample channel into batch tuples shared by every
+// batched process. Rows are [group_key, meta, value...] tuples: rows whose
+// group keys differ never share a batch (e.g. inference keys by model type
+// and weights directory; a constant key puts every sample in one sequence
+// of batches). Rows are sorted by meta.id inside each batch so tasks are
 // deterministic, and a batch size of -1 collapses the run into a single
 // batch. Emits [List<Map> metas, List values...] with one values list per
-// row slot. Value order inside each list matches the meta order, but batched
-// outputs are matched back to samples by file name (see matchBatchSample),
-// never by position.
+// row slot. Value order inside each list matches the meta order, but
+// batched outputs are matched back to samples by file name (see
+// matchBatchSample), never by position.
 //
-def batchInputs(ch, batch_size, Closure key = null) {
+// The group key is derived by the caller: `nextflow lint` cannot track
+// def-function parameters captured inside operator closures.
+//
+def batchInputs(ch, batch_size) {
     if (batch_size == 0 || batch_size < -1) {
         error("Batch size must be -1 or a positive integer, got ${batch_size}")
     }
     return ch
         // Private copies: rows travel through nextflow operators that may
         // share buffers across concurrent consumers.
-        .map { row -> [key != null ? key(row) : ''] + new ArrayList(row) }
-        .groupTuple()
+        .map { row -> new ArrayList(row) }
+        .groupTuple(by: 0)
         .flatMap { batched ->
             def width = batched.size() - 1
             def n = batched[1].size()
@@ -310,7 +313,9 @@ def batchMergeInputs(ch_merge_input, analysis_batch) {
     // rows: [meta, searched MSA JSON, original input JSON]. One task per
     // analysis batch merges every row; samples that share an input file
     // stage it once and address it through the manifest.
-    return batchInputs(ch_merge_input, analysis_batch)
+    return batchInputs(ch_merge_input.map { meta, msa_json, original_json ->
+        tuple('merge', meta, msa_json, original_json)
+    }, analysis_batch)
         .map { metas, msa_jsons, originals ->
             def unique_originals = new ArrayList(originals).unique { it.toString() }
             if (unique_originals.collect { it.name }.toSet().size() != unique_originals.size()) {
