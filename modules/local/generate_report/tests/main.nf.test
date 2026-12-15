@@ -16,12 +16,14 @@ nextflow_process {
             // sanitised sample id (the inference module's naming invariant),
             // so stage the fixtures under those names.
             def fixtures = ['msa': 'DUMMY_MSA.tsv', 'pae': 'DUMMY_PAE.tsv',
-                            'chainwise_ipsae': 'DUMMY_CHAINWISE_IPSAE.tsv']
+                            'chainwise_ipsae_store': 'DUMMY_CHAINWISE_IPSAE.tsv']
             fixtures.each { metric, fixture ->
                 file("$outputDir/S1_${metric}.tsv").bytes = file("${projectDir}/tests/fixtures/${fixture}").bytes
             }
             // The chainwise store carries an injection payload in a chain
-            // label; the report must escape it (asserted below).
+            // label; the report must escape it (asserted below). The store
+            // fixture uses the inference module's *_chainwise_ipsae_store.tsv
+            // naming so the module's --chainwise_ipsae argument finds it.
             def payload = '</script><img src=x onerror=alert(1)>'
             file("$outputDir/S1_chainwise.tsv").text =
                 "0\t1\t2\t3\t4\n" +
@@ -59,7 +61,7 @@ nextflow_process {
                     [file("$outputDir/S1_iptm.tsv", checkIfExists: true)],
                     [file("$outputDir/S1_ipsae.tsv", checkIfExists: true)],
                     [file("$outputDir/S1_chainwise.tsv", checkIfExists: true)],
-                    [file("$outputDir/S1_chainwise_ipsae.tsv", checkIfExists: true)],
+                    [file("$outputDir/S1_chainwise_ipsae_store.tsv", checkIfExists: true)],
                     [file("$outputDir/S1_entities.json", checkIfExists: true)]
                 )
                 input[1] = file("${projectDir}/assets/report_template.html", checkIfExists: true)
