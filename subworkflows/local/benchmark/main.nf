@@ -9,15 +9,31 @@ def publishBenchmarkReport(report) {
     report.copyTo(outdir.resolve(report.name))
 }
 
+def isValidBenchmarkResult(row) {
+    row.evaluation_status == 'scored' &&
+        row.reference_coverage instanceof Number && row.reference_coverage >= 0.8 &&
+        row.tm_score instanceof Number && row.lddt instanceof Number
+}
+
 def benchmarkStats(values) {
-    def sorted = values.collect { value -> value as double }.sort()
+    def sorted = values.collect { value -> new BigDecimal(value.toString()) }.sort()
     def middle = sorted.size().intdiv(2)
     def median = sorted.size() % 2 ? sorted[middle] : (sorted[middle - 1] + sorted[middle]) / 2
     [median: median, mean: sorted.sum() / sorted.size(), min: sorted.first(), max: sorted.last()]
 }
 
+def benchmarkMultiqcLabel(value) {
+    value.toString()
+        .replace('%', '%25').replace('/', '%2F').replace('\\', '%5C')
+        .replace('.', '%2E').replace('_', '%5F').replace(':', '%3A')
+        .replace('|', '%7C').replace('[', '%5B').replace(']', '%5D')
+        .replace('&', '%26').replace('<', '%3C').replace('>', '%3E').replace('"', '%22').replace("'", '%27')
+        .replace('ReadsPerGene', '%52eadsPerGene').replace('Aligned', '%41ligned').replace('ccs', '%63cs')
+        .replaceFirst(/^-/, '%2D')
+}
+
 def benchmarkHtmlEscape(value) {
-    value?.toString()?.replace('&', '&amp;')?.replace('<', '&lt;')?.replace('>', '&gt;')?.replace('"', '&quot;') ?: '—'
+    value?.toString()?.replace('&', '&amp;')?.replace('<', '&lt;')?.replace('>', '&gt;')?.replace('"', '&quot;')?.replace("'", '&#39;') ?: '—'
 }
 
 def benchmarkHtmlNumber(value) {
@@ -143,13 +159,7 @@ workflow BENCHMARK {
 
     // Only scored seeds covering at least 80% of the reference contribute to method comparisons.
     // Other rows remain visible in the separate problems table and in the canonical CSV.
-    ch_valid_benchmark_rows = ch_benchmark_rows.map { rows ->
-        rows.findAll { row ->
-            row.evaluation_status == 'scored' &&
-                row.reference_coverage instanceof Number && row.reference_coverage >= 0.8 &&
-                row.tm_score instanceof Number && row.lddt instanceof Number
-        }
-    }
+    ch_valid_benchmark_rows = ch_benchmark_rows.map { rows -> rows.findAll { row -> isValidBenchmarkResult(row) } }
 
     // One expandable parent entry per sample shows its highest-median-TM method, with method
     // variants presented in the nested HTML table.
@@ -199,8 +209,7 @@ workflow BENCHMARK {
                         weights: null, configuration_ids: [],
                     ]
                 }
-                data[sample] = parent
-                ordered.eachWithIndex { row, index -> data["${sample}__benchmark_${index + 1}"] = row }
+                data[sample] = [winner: parent, methods: ordered]
 
                 html << '<details style="margin:.5em 0;border:1px solid #ddd;border-radius:.3em;padding:.55em .75em">'
                 html << "<summary style=\"cursor:pointer\"><strong>${benchmarkHtmlEscape(sample)}</strong> &mdash; ${benchmarkHtmlEscape(winnerNames)}; median TM-score ${benchmarkHtmlScore(parent.tm_median, 'tm')}</summary>"
@@ -233,9 +242,11 @@ workflow BENCHMARK {
     ch_multiqc_tm_plot = ch_valid_benchmark_rows
         .filter { rows -> rows }
         .map { rows ->
-            def data = rows.groupBy { row -> "${row.mode} [${row.msa_type ?: 'unspecified'}]" }.sort().collectEntries { method, seeds ->
-                [(method): seeds*.tm_score.collect { value -> value as double }.sort()]
-            }
+            def methods = rows.groupBy { row -> [row.mode.toString(), row.msa_type?.toString() ?: 'unspecified'] }
+            def data = methods.collectEntries { key, seeds ->
+                def label = "${benchmarkMultiqcLabel(key[0])} [${benchmarkMultiqcLabel(key[1])}]".toString()
+                [(label): seeds*.tm_score.collect { value -> value as double }.sort()]
+            }.sort()
             def content = [
                 id: 'proteinfold_benchmark_tm_distribution',
                 section_name: 'TM-score distribution to reference',
@@ -256,18 +267,12 @@ workflow BENCHMARK {
         }
         .collectFile(name: 'proteinfold_benchmark_tm_distribution_mqc.json', newLine: false)
 
-    // Collapse all excluded seeds to one diagnostic row per sample and method.
+    // Collapse all excluded seeds to one diagnostic row per sample and method/MSA variant.
     ch_multiqc_problems = ch_benchmark_rows
-        .map { rows ->
-            rows.findAll { row ->
-                !(row.evaluation_status == 'scored' &&
-                    row.reference_coverage instanceof Number && row.reference_coverage >= 0.8 &&
-                    row.tm_score instanceof Number && row.lddt instanceof Number)
-            }
-        }
+        .map { rows -> rows.findAll { row -> !isValidBenchmarkResult(row) } }
         .filter { rows -> rows }
         .map { rows ->
-            def data = rows.groupBy { row -> [row.sample.toString(), row.mode.toString()] }.collectEntries { key, excluded ->
+            def data = rows.groupBy { row -> [row.sample.toString(), row.mode.toString(), row.msa_type?.toString() ?: 'unspecified'] }.collectEntries { key, excluded ->
                 def reasons = excluded.collect { row ->
                     if (row.failure_reason) return row.failure_reason
                     if (row.evaluation_status != 'scored') return row.evaluation_status
@@ -276,22 +281,25 @@ workflow BENCHMARK {
                     'invalid_scores'
                 }.groupBy { reason -> reason }.collect { reason, matches -> matches.size() > 1 ? "${reason} (${matches.size()})" : reason }
                 def coverages = excluded*.reference_coverage.findAll { value -> value instanceof Number }
-                [("${key[0]} | ${key[1]}"): [
-                    sample: key[0], method: key[1], affected_seeds: excluded.size(),
-                    statuses: excluded*.evaluation_status.findAll { value -> value }.unique().join(', '),
-                    reasons: reasons.join('; '),
+                def label = "${benchmarkMultiqcLabel(key[0])} | ${benchmarkMultiqcLabel(key[1])} [${benchmarkMultiqcLabel(key[2])}]".toString()
+                [(label): [
+                    sample: benchmarkHtmlEscape(key[0]), method: benchmarkHtmlEscape(key[1]),
+                    msa_strategy: benchmarkHtmlEscape(key[2]), affected_seeds: excluded.size(),
+                    statuses: benchmarkHtmlEscape(excluded*.evaluation_status.findAll { value -> value }.unique().join(', ')),
+                    reasons: benchmarkHtmlEscape(reasons.join('; ')),
                     minimum_reference_coverage: coverages ? coverages.min() : null,
                 ]]
             }
             def content = [
                 id: 'proteinfold_benchmark_problems',
                 section_name: 'Problematic predictions - benchmarks',
-                description: 'One row per sample and method summarising failed, unsupported, missing, invalid, or low-coverage seeds excluded from method comparison.',
+                description: 'One row per sample, method, and MSA strategy summarising failed, unsupported, missing, invalid, or low-coverage seeds excluded from method comparison.',
                 plot_type: 'table',
                 pconfig: [id: 'proteinfold_benchmark_problems_table', title: 'Excluded benchmark results'],
                 headers: [
                     sample: [title: 'Sample', description: 'Samplesheet identifier'],
                     method: [title: 'Method', description: 'Prediction method'],
+                    msa_strategy: [title: 'MSA', description: 'Reported MSA strategy'],
                     affected_seeds: [title: 'Seeds', description: 'Number of excluded seeds', format: '{:,.0f}'],
                     statuses: [title: 'Status', description: 'Evaluation statuses represented'],
                     reasons: [title: 'Reason', description: 'Failure or exclusion reasons, with repeated counts'],
