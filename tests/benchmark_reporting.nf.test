@@ -82,8 +82,10 @@ nextflow_workflow {
             assert methods.plot_type == 'html'
             assert methods.data.contains('<strong>paired</strong>')
             assert methods.data.contains('<th>Requested seed</th>')
-            assert methods.benchmark_data.keySet() == ['paired', 'paired__benchmark_1'] as Set
-            def method = methods.benchmark_data['paired__benchmark_1']
+            assert methods.benchmark_data.keySet() == ['paired'] as Set
+            def sample = methods.benchmark_data.paired
+            assert sample.methods.size() == 1
+            def method = sample.methods[0]
             assert method.method == 'openfold3'
             assert method.msa_strategy == 'mmseqs'
             assert method.valid_seeds == 4
@@ -92,7 +94,7 @@ nextflow_workflow {
             assert method.reference_coverage == 0.9
             assert [method.tm_median, method.tm_mean, method.tm_min, method.tm_max] == [0.5, 0.5, 0.2, 0.8]
             assert [method.lddt_median, method.lddt_mean, method.lddt_min, method.lddt_max] == [0.7, 0.7, 0.45, 0.95]
-            assert methods.benchmark_data.paired == method
+            assert sample.winner == method
 
             def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
             assert distribution.id == 'proteinfold_benchmark_tm_distribution'
@@ -104,12 +106,15 @@ nextflow_workflow {
 
             def problems = multiqcFiles['proteinfold_benchmark_problems_mqc.json']
             assert problems.id == 'proteinfold_benchmark_problems'
-            assert problems.data.keySet() == ['missing | openfold3', 'missing-byo | openfold3', 'missing-default | openfold3', 'paired | openfold3'] as Set
-            assert problems.data['missing | openfold3'].affected_seeds == 1
-            assert problems.data['missing | openfold3'].reasons == 'no_top_ranked_prediction'
-            assert problems.data['paired | openfold3'].affected_seeds == 1
-            assert problems.data['paired | openfold3'].reasons == 'reference_coverage_below_0.8'
-            assert problems.data['paired | openfold3'].minimum_reference_coverage == 0.7
+            assert problems.data.keySet() == [
+                'missing | openfold3 [hmmer]', 'missing-byo | openfold3 [byo]',
+                'missing-default | openfold3 [mmseqs]', 'paired | openfold3 [mmseqs]',
+            ] as Set
+            assert problems.data['missing | openfold3 [hmmer]'].affected_seeds == 1
+            assert problems.data['missing | openfold3 [hmmer]'].reasons == 'no_top_ranked_prediction'
+            assert problems.data['paired | openfold3 [mmseqs]'].affected_seeds == 1
+            assert problems.data['paired | openfold3 [mmseqs]'].reasons == 'reference_coverage_below_0.8'
+            assert problems.data['paired | openfold3 [mmseqs]'].minimum_reference_coverage == 0.7
 
             // nf-core requires pipeline tests to snapshot the collected tool versions.
             assert snapshot(removeNextflowVersion("$outputDir/versions.yml")).match()

@@ -35,13 +35,23 @@ nextflow_workflow {
             def missingRows = new File(reports[0].toString()).text.trim().readLines()
             assert missingRows[0] == 'sample\tmethod'
             assert missingRows.tail().sort() == [
-                'referenced_sample\tboltz2',
-                'referenced_sample\tesmfold2',
+                'referenced_<sample>&\tboltz2',
+                'referenced_<sample>&\tesmfold2',
             ]
             assert missing == [
-                ['referenced_sample', 'boltz2'],
-                ['referenced_sample', 'esmfold2'],
+                ['referenced_<sample>&', 'boltz2'],
+                ['referenced_<sample>&', 'esmfold2'],
             ]
+            def multiqcFiles = workflow.out.multiqc.collect { new File(it.toString()) }
+            assert multiqcFiles*.name == ['proteinfold_benchmark_problems_mqc.json']
+            def problems = new groovy.json.JsonSlurper().parse(multiqcFiles[0])
+            assert problems.data.keySet() == [
+                'referenced%5F%3Csample%3E%26 | boltz2 [search %3CA%3E %26 B]',
+                'referenced%5F%3Csample%3E%26 | esmfold2 [search %3CA%3E %26 B]',
+            ] as Set
+            assert problems.data.values().every { row ->
+                row.sample == 'referenced_&lt;sample&gt;&amp;' && row.msa_strategy == 'search &lt;A&gt; &amp; B'
+            }
         }
     }
 
@@ -72,7 +82,7 @@ nextflow_workflow {
         }
         then {
             assert workflow.success
-            assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz2', 'esmfold2']
+            assert workflow.out.scores.collect { it[0].model }.sort() == ['boltz2', 'boltz2', 'esmfold2', 'esmfold2']
             assert workflow.out.missing.size() == 0
             assert workflow.out.missing_report.size() == 0
             def multiqcFiles = workflow.out.multiqc.collectEntries { path ->
@@ -84,19 +94,52 @@ nextflow_workflow {
             ] as Set
             def methods = multiqcFiles['proteinfold_benchmark_methods_mqc.json']
             assert methods.plot_type == 'html'
-            assert methods.benchmark_data.keySet() == [
-                'multi_sample',
-                'multi_sample__benchmark_1',
-                'multi_sample__benchmark_2',
-            ] as Set
-            assert methods.benchmark_data.multi_sample.method == 'boltz2 [mmseqs] = esmfold2 [mmseqs]'
-            assert methods.benchmark_data.multi_sample.tm_median == 1.0
+            assert methods.benchmark_data.keySet() == ['multi_sample', 'multi_sample__benchmark_1'] as Set
             assert methods.data.contains('No seed')
-            assert methods.benchmark_data['multi_sample__benchmark_1'].requested_seeds == 'No seed'
-            assert methods.benchmark_data['multi_sample__benchmark_2'].requested_seeds == 'No seed'
-            assert methods.benchmark_data.multi_sample.tm_mean == null
+            methods.benchmark_data.each { id, sample ->
+                assert sample.winner.method == 'boltz2 [mmseqs] = esmfold2 [mmseqs]'
+                assert sample.winner.tm_median == 1.0
+                assert sample.winner.tm_mean == null
+                assert sample.methods*.sample == [id, id]
+                assert sample.methods*.requested_seeds == ['No seed', 'No seed']
+            }
             def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
-            assert distribution.data == ['boltz2 [mmseqs]': [1.0], 'esmfold2 [mmseqs]': [1.0]]
+            assert distribution.data == ['boltz2 [mmseqs]': [1.0, 1.0], 'esmfold2 [mmseqs]': [1.0, 1.0]]
+        }
+    }
+
+    test("preserves method variants in MultiQC and reports decimal ties") {
+        when {
+            params {
+                outdir = "$outputDir/out"
+                benchmark_test_case = "multiqc_labels"
+            }
+        }
+        then {
+            assert workflow.success
+            def multiqcFiles = workflow.out.multiqc.collectEntries { path ->
+                [(new File(path.toString()).name): new groovy.json.JsonSlurper().parse(new File(path.toString()))]
+            }
+            def methods = multiqcFiles['proteinfold_benchmark_methods_mqc.json']
+            def winner = methods.benchmark_data.tied.winner
+            assert winner.method == 'boltz2 [search/hmmer] = esmfold2 [search/hmmer]'
+            assert winner.tm_median == 0.3
+            assert winner.tm_mean == null
+
+            def distribution = multiqcFiles['proteinfold_benchmark_tm_distribution_mqc.json']
+            assert distribution.data == [
+                'boltz2 [search%2Fhmmer]': [0.2, 0.4],
+                'esmfold2 [search%2Fhmmer]': [0.1, 0.5],
+                'boltz2 [search%252Fhmmer]': [0.1],
+                'boltz2 [run%5Ffastqc%2E%63cs%5Cset%5B1%5D%7C%52eadsPerGene%41ligned]': [0.05],
+            ]
+
+            def problems = multiqcFiles['proteinfold_benchmark_problems_mqc.json']
+            assert problems.data.size() == 2
+            assert problems.data.values().collectEntries { row ->
+                assert row.affected_seeds == 1
+                [(row.msa_strategy): row.minimum_reference_coverage]
+            } == ['search/hmmer': 0.6, 'search%2Fhmmer': 0.7]
         }
     }
 
